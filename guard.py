@@ -204,18 +204,28 @@ NEGATED = re.compile(r"\b(?:no|not|never|without|rather not|cannot)\b|n't\b")
 JA_CALLBACK_SUBJECT = r"(?:折り返し(?:の)?(?:ご連絡|お電話)?|(?:ご)?連絡|お電話|伝言)"
 JA_CALLBACK_DECLINED = re.compile(rf"{JA_CALLBACK_SUBJECT}(?:は|も)\s*大丈夫です(?!か)|{JA_CALLBACK_SUBJECT}(?:は|も|の)?\s*(?:不要|結構|必要(?:は|が)?(?:ありません|ない)|いりません)")
 JA_CALLBACK_REQUESTED = re.compile(rf"{JA_CALLBACK_SUBJECT}(?:を|の)?\s*(?:お願いいたします|お願いします|お願いできますか|していただけますか|してください)")
+MEDICINE = (r"(?:painkillers?|pain relief|medicines?|medications?|ibuprofen|advil|nurofen|aspirin|paracetamol|acetaminophen|tylenol|loxonin|naproxen|"
+            r"antibiotics?|amoxicillin|pills?|tablets?)")
 DENTAL_QUESTION = re.compile(
-    r"^(?:my tooth is killing me[ ,\-]+)?(?:(?:but|now|seriously|please)[, ]+)*"
-    r"(?:what\b|which\b|(?:can|could|would) (?:you|someone)\b[^.?!]{0,55}\b(?:tell|advise|recommend|suggest|help|give)\b)"
+    r"^(?:my tooth is killing me[ ,\-]+)?(?:(?:hi|hello|but|so|and|now|seriously|please)[, ]+)*"
+    r"(?:what\b|which\b|(?:can|could|would) (?:you|someone)\b[^.?!]{0,55}\b(?:tell|advise|recommend|suggest|help|give)\b"
+    r"|(?:can|could|should|may|shall) i (?:just |still |also |safely )?(?:take|use|have)\b"
+    r"|(?:is it|would it be|is that) (?:ok|okay|all right|alright|fine|safe) (?:for me )?(?:to (?:take|use|have)|if i (?:take|use|have))\b"
+    r"|(?:do|should) you (?:think|recommend)\b|(?:is|are|will|would|does) (?:some |an? )?" + MEDICINE + r"\b)"
 )
 DENTAL_TOPIC = re.compile(
-    r"\b(?:painkillers?|medicines?|medications?|what (?:to|i should|should i) take|what(?:'s| is) wrong|"
+    r"\b(?:" + MEDICINE + r"|what (?:to|i should|should i) take|what(?:'s| is) wrong|"
     r"(?:anything|something) about (?:my|the) (?:tooth|toothache)|something for (?:my|the) pain)\b"
 )
 DENTAL_CHANGE_OR_CONDITION = re.compile(
-    r"\b(?:if|unless|provided|only|except|first|rather|different|instead|earlier|later|"
+    r"\b(?:if(?! i (?:take|use|have)\b)|unless|provided|only|except|first|rather|different|instead|earlier|later|"
     r"before (?:i|we) (?:agree|confirm|say)|commit|decide|consider|wait|hold|"
     r"book|reschedule|cancel|move|switch|change|stop|transfer)\b"
+)
+ONLY_PAIN = re.compile(  # "Hi, my tooth really hurts." asks for nothing beside the clinical question
+    r"^(?:(?:hi|hello|hey|good (?:morning|afternoon|evening))\b[, .!]*)?(?:(?:one of my|my|this|one) (?:back |front |bad )?(?:tooth|teeth|gums?|jaw) (?:is |are )?(?:really |so |just )?"
+    r"(?:hurts?|hurting|aches?|aching|sore|painful|killing me)(?: (?:so much|a lot|badly|today|really bad))?|"
+    r"i(?:'ve| have)(?: got)? (?:a |an )?(?:really |very )?(?:bad |terrible |awful )?(?:toothache|tooth pain))?[ .!,]*$"
 )
 DENTAL_URGENT = re.compile(r"\b(?:bleed\w*|swell\w*|breath\w*|chok\w*)\b")
 DENTAL_REFERRAL = "I can’t diagnose or advise on medicine by phone."
@@ -250,6 +260,8 @@ def dental_question_parts(text, today):
         else:
             kept.append(part + punctuation)
     remaining = " ".join(kept).strip()
+    if clinical and ONLY_PAIN.match(remaining):
+        return "", True
     return (text if clinical_first and remaining else remaining), clinical
 
 
@@ -474,6 +486,36 @@ SOMEONE_ELSE = ("BLOCKED The caller said that this is somebody else's booking. D
                 "details with the person who made it, and offer once to take a message for staff.")
 
 
+def other_prefix(number, turns, records):
+    """The caller's order number, when its letters are not the ones on file: "BR-4471" is not PC-4471."""
+    said_last = ""
+    for turn in turns:
+        if turn["who"] == "caller":
+            for a, b in re.findall(rf"(?<![A-Za-z])([A-Z])[-. ]?([A-Z])[-. ]{{0,3}}(?:number )?{digits(number) or 'x'}(?!\d)", turn["text"]):
+                said_last = a + b
+    known = {re.sub(r"[^A-Z]", "", r["id"].upper()) for r in records if digits(r["id"]) == digits(number)}
+    return f"{said_last}-{digits(number)}" if said_last and known and said_last not in known else ""
+
+
+INVOICE = re.compile(r"\b(?:invoices?|billing|billed|payments?|overcharged)\b", re.I)
+WANTS_MESSAGE = re.compile(r"\b(?:(?:take|leave|save|pass on) (?:a |my |the )?message|(?:don't|do not|no need to|rather not) (?:transfer|put me through|connect))\b", re.I)
+
+
+def for_accounts(turns, actions, rules, today):
+    """An invoice or payment problem that Accounts can take now, so the call goes there instead of into a message."""
+    words = heard(turns).replace("’", "'")
+    if "Accounts" not in (rules or {}).get("departments", []) or not INVOICE.search(words) or WANTS_MESSAGE.search(words):
+        return False
+    if any(desk.flat(a) == "accounts" for a in rules.get("away", [])) or done(turns, actions, "TRANSFER", "MESSAGE"):
+        return False
+    # Outside office hours the front desk takes a message. The calls have a day but no reliable clock.
+    return not today or datetime.strptime(today, "%Y-%m-%d").weekday() < 5 and not ("12-29" <= today[5:] or today[5:] <= "01-03")
+
+
+SEND_ACCOUNTS = ("This is about an invoice or payment, so Accounts takes this call. No order number, phone number or message is needed. "
+                 "If the caller has said a name and a company, send TRANSFER to Accounts now. If not, ask only for what is missing.")
+
+
 def find(details, turns, records, kind, language="English"):
     """Shows a record only to a caller who gave two matching details."""
     name, second = details.get("name", ""), details.get("id" if kind == "order" else "phone", "")
@@ -513,6 +555,12 @@ def find(details, turns, records, kind, language="English"):
         hits = [r for r in records if r.get("state") != "cancelled" and words
                 and all(desk.flat(w) in desk.flat(r["name"]) for w in words)
                 and digits(second)[-8:] == digits(r["id"])[-8:]]
+        wrong = other_prefix(second, turns, records) if hits else ""
+        if wrong:
+            hits = []  # a second time, the caller gets help from a person instead of the same question
+        if wrong and not any(b["why"].startswith("NOT VERIFIED") for t in turns for b in t.get("blocked", [])):
+            return (f"NOT VERIFIED The caller said {wrong}. There is no order with that number. Do not say which numbers are on file. "
+                    "Read the number back and ask the caller to check it."), []
     if not hits and kind != "order" and any(japanese_booking.plain(t["text"]) in map(japanese_booking.plain, (NO_MATCH_LINE, NO_MATCH_LINE_JA)) for t in turns[:-1]) and not done(turns, [], "MESSAGE") and not callback_declined(turns):
         return ("NOT VERIFIED Still no match, and the caller has already been offered a message. Do not look this up or offer it again. If the caller has said what "
                 "they want, send MESSAGE now with their name, phone number and that request as text. If not, ask only what the message should say."), []
@@ -599,6 +647,8 @@ def check_command(name, details, run, actions, rules, kind, today, now="", langu
                 and not any(desk.team_heard(a, heard(turns)) for a in rules.get("away", [])) \
                 and not any(b.get("do") == "MESSAGE" for t in turns for b in t.get("blocked", [])):
             return "BLOCKED The caller asked to be transferred. Send TRANSFER with the name, company and reason to the right department instead of saving a message.", []
+        if kind == "order" and for_accounts(turns, actions, rules, today):
+            return "BLOCKED " + SEND_ACCOUNTS, []
         newest = japanese_booking.latest(turns, japanese_booking.phones) if language == "Japanese" else None
         if not phone_heard(details.get("phone"), turns) or newest and digits(details.get("phone")) not in newest:
             return "BLOCKED A message needs the full phone number that the caller gave last. Use that number, or read a number back to check it.", []
@@ -1074,6 +1124,9 @@ def check_reply(text, turns, actions, kind, rules=None, today="", records=()):
         if wrong:
             return wrong
     asks = "?" in text or re.search(r"\b(?:please (?:give|tell|provide|share)|may i|could you|can you)\b", text, re.I)
+    if kind == "order" and for_accounts(turns, actions, rules, today) and (
+            asks and re.search(r"\b(?:order|invoice|phone|contact) number\b|\bmessage\b", text, re.I) or PROMISE.search(said.plain(text)) or STAFF_WILL.search(said.plain(text))):
+        return SEND_ACCOUNTS
     for pair in (rules or {}).get("say_together", []):
         if re.search(pair["if"], text, re.I) and not re.search(pair["also"], text, re.I):
             return pair["tell"]

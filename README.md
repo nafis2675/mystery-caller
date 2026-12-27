@@ -2,6 +2,8 @@
 
 A showcase prototype, built with AI coding tools. Our AI reads a business context, writes phone tests, calls another AI as a customer, and grades the call with reasons. Everything is made up: the businesses, the callers and the bookings.
 
+**See it first:** [feature tour (PDF, 13 pages)](docs/feature-tour.pdf), made from real screens. This is a small personal project at an early stage.
+
 ## Start
 
 ```

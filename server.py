@@ -726,6 +726,8 @@ def reply_problem(run, agent, line, actions, today="", blocked=()):
 def caller_reply(agent, test, turns, model):
     system = CALLER_PROMPT.format(today=today(test), caller=test["caller"] or "A normal customer", goal=test["goal"],
                                   opening=test["opening"], language=agent["language"])
+    if agent.get("desk") == "appointment" and test.get("day"):  # the clinic's clock on a saved day is before opening, see call_now
+        system += "\n- It is 8:30 in the morning now, so every opening time today is still ahead."
     history = [{"role": "assistant" if t["who"] == "caller" else "user", "content": t["text"]} for t in turns]
     if history[0]["role"] == "assistant":
         history.insert(0, {"role": "user", "content": "(The call connects.)"})

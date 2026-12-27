@@ -261,6 +261,8 @@ def problem(action, turns, done, originals, has_desk, today="", clinic_day=""):
         if not any(flat(w) in flat(before) for w in record["name"].split()) and not japanese_name(turns[:at + 1], record["name"]):
             return f"It {word} the booking of {record['name']}, but the caller never gave that name."
     details, yes = action["details_line"] - 1, action["yes_line"] - 1
+    if logged and not 0 <= details < at and at >= 2 and turns[at - 1]["who"] == "caller" and turns[at - 2]["who"] == "agent" and "?" in turns[at - 2]["text"]:
+        details, yes = at - 2, at - 1  # the grading AI pointed at the receipt; the checks below still read the question itself
     if not 0 <= details < at or turns[details]["who"] != "agent":
         return f"It {word} without reading the details back first."
     japanese = bool(record and JAPANESE.search(turns[details]["text"]))
