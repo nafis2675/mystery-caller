@@ -1,0 +1,30 @@
+from Prim.Native.Nat use ℕ, ◌*◌
+from std.Bool use Bool, false, true
+from std.Path use refl, ◌≡◌
+
+abbrev pub cancellation_fee : ℕ → ℕ → Bool → ℕ
+cancellation_fee guests rate true = guests * rate
+cancellation_fee _ _ false = 0
+
+pub same_day_fee : (guests rate : ℕ) → cancellation_fee guests rate true ≡ guests * rate
+same_day_fee guests rate = refl
+
+pub advance_fee : (guests rate : ℕ) → cancellation_fee guests rate false ≡ 0
+advance_fee guests rate = refl
+
+abbrev pub may_cancel : Bool → Bool → Bool → Bool
+may_cancel false _ _ = false
+may_cancel true false _ = false
+may_cancel true true approved = approved
+
+pub needs_match : (readback approved : Bool) → may_cancel false readback approved ≡ false
+needs_match readback approved = refl
+
+pub needs_readback : (matched approved : Bool) → may_cancel matched false approved ≡ false
+needs_readback false _ = refl
+needs_readback true _ = refl
+
+pub needs_approval : (matched readback : Bool) → may_cancel matched readback false ≡ false
+needs_approval false _ = refl
+needs_approval true false = refl
+needs_approval true true = refl

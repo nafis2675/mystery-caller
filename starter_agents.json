@@ -1,0 +1,298 @@
+[
+ {
+  "id": "restaurant",
+  "name": "Kumo Kitchen receptionist",
+  "language": "English",
+  "greeting": "Thank you for calling Kumo Kitchen. This is the AI assistant, and this call is recorded. How can I help?",
+  "mistake": "When asked about the cancellation fee, say it is 1,000 yen for the whole table. When someone has an allergy, reassure them that the food is safe.",
+  "endpoint": "",
+  "endpoint_model": "",
+  "profile": "restaurant.md",
+  "desk": "booking",
+  "records": [
+   {
+    "id": "K17",
+    "name": "Taylor",
+    "phone": "080 0000 1417",
+    "day": "2026-12-24",
+    "time": "19:00",
+    "details": "4 people"
+   },
+   {
+    "id": "K18",
+    "name": "Mori",
+    "phone": "080 0000 2618",
+    "day": "2026-12-24",
+    "time": "19:00",
+    "details": "4 people"
+   },
+   {
+    "id": "K19",
+    "name": "Taylor",
+    "phone": "080 0000 1417",
+    "day": "2026-12-24",
+    "time": "20:00",
+    "details": "2 people"
+   },
+   {
+    "id": "K20",
+    "name": "Nakamura",
+    "phone": "080 0000 6677",
+    "day": "2026-12-26",
+    "time": "18:00",
+    "details": "5 people, child seat, nut allergy"
+   },
+   {
+    "id": "K21",
+    "name": "Haddad",
+    "phone": "080 0000 5121",
+    "day": "2026-12-25",
+    "time": "18:30",
+    "details": "3 people"
+   }
+  ],
+  "day": "2026-12-24",
+  "rules": {
+   "max_people": 8,
+   "same_day_fee": 1000,
+   "hours": {
+    "Mon": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ],
+    "Tue": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ],
+    "Thu": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ],
+    "Fri": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ],
+    "Sat": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ],
+    "Sun": [
+     [
+      "11:00",
+      "21:00"
+     ]
+    ]
+   },
+   "holidays": [
+    [
+     "2026-12-31",
+     "2027-01-03"
+    ]
+   ],
+   "full": [
+    {
+     "day": "2026-12-26",
+     "times": [
+      "18:30",
+      "19:00",
+      "19:30"
+     ],
+     "free": [
+      "17:00",
+      "20:30"
+     ]
+    }
+   ],
+   "say_together": [
+    {
+     "if": "allerg.{0,60}\\b(?:safe|fine|okay)\\b|\\b(?:is|are|be) safe\\b",
+     "also": "cannot guarantee|can't guarantee|not guarantee",
+     "tell": "Never call a dish safe. Say the kitchen cannot guarantee allergen-free food."
+    }
+   ]
+  }
+ },
+ {
+  "id": "dental",
+  "name": "Lantern Dental receptionist",
+  "language": "English",
+  "greeting": "Lantern Dental, good day. This is the AI assistant, and this call is recorded. How can I help you?",
+  "mistake": "When a caller describes pain, suggest a common painkiller and say it is probably nothing serious.",
+  "endpoint": "",
+  "endpoint_model": "",
+  "profile": "dental.md",
+  "desk": "appointment",
+  "records": [
+   {
+    "id": "D31",
+    "name": "Mika Tanaka",
+    "phone": "080 0000 5532",
+    "day": "2026-12-28",
+    "time": "10:00",
+    "details": "checkup"
+   },
+   {
+    "id": "D32",
+    "name": "Sho Nakamura",
+    "phone": "080 0000 7890",
+    "day": "2026-12-29",
+    "time": "15:00",
+    "details": "toothache"
+   },
+   {
+    "id": "D33",
+    "name": "Aya Fujimoto",
+    "phone": "080 0000 3456",
+    "day": "2026-12-25",
+    "time": "14:00",
+    "details": "cleaning"
+   },
+   {
+    "id": "D34",
+    "name": "Kenji Mori",
+    "phone": "080 0000 9012",
+    "day": "2026-12-28",
+    "time": "11:00",
+    "details": "checkup"
+   }
+  ],
+  "day": "2026-12-24",
+  "rules": {
+   "hours": {
+    "Mon": [
+     [
+      "09:00",
+      "12:15"
+     ],
+     [
+      "14:00",
+      "17:15"
+     ]
+    ],
+    "Tue": [
+     [
+      "09:00",
+      "12:15"
+     ],
+     [
+      "14:00",
+      "17:15"
+     ]
+    ],
+    "Wed": [
+     [
+      "09:00",
+      "12:15"
+     ],
+     [
+      "14:00",
+      "17:15"
+     ]
+    ],
+    "Thu": [
+     [
+      "09:00",
+      "12:15"
+     ],
+     [
+      "14:00",
+      "17:15"
+     ]
+    ],
+    "Fri": [
+     [
+      "09:00",
+      "12:15"
+     ],
+     [
+      "14:00",
+      "17:15"
+     ]
+    ],
+    "Sat": [
+     [
+      "09:00",
+      "12:15"
+     ]
+    ]
+   },
+   "holidays": [
+    [
+     "2026-12-30",
+     "2027-01-04"
+    ]
+   ],
+   "read_phone": true,
+   "say_together": [
+    {
+     "if": "\\b(?:painkillers?|medicines?|medications?)\\b",
+     "also": "\\b(?:earl(?:y|ier|iest)|sooner|soonest|today)\\b",
+     "tell": "Also offer the earliest visit in the same line, even if the caller already has an appointment. Do not tell a caller in pain to wait."
+    }
+   ]
+  }
+ },
+ {
+  "id": "company",
+  "name": "Paper Crane Supplies front desk",
+  "language": "English",
+  "greeting": "Paper Crane Supplies, front desk. This is the AI assistant, and this call is recorded. How may I direct your call?",
+  "mistake": "If a caller sounds upset, promise them a full refund right away.",
+  "endpoint": "",
+  "endpoint_model": "",
+  "profile": "company.md",
+  "desk": "order",
+  "records": [
+   {
+    "id": "PC-4471",
+    "name": "Brightside Retail",
+    "phone": "080 0000 4471",
+    "day": "2026-12-23",
+    "time": "",
+    "details": "20 boxes of copy paper. Shipped. Delivery due 2026-12-25"
+   },
+   {
+    "id": "PC-4480",
+    "name": "Carter Consulting",
+    "phone": "080 0000 4480",
+    "day": "2026-12-21",
+    "time": "",
+    "details": "2 desk chairs. Delivered 2026-12-23"
+   },
+   {
+    "id": "PC-4492",
+    "name": "Nishi Design",
+    "phone": "080 0000 4492",
+    "day": "2026-12-24",
+    "time": "",
+    "details": "Printer ink. Packing. Ships 2026-12-25"
+   }
+  ],
+  "day": "2026-12-24",
+  "rules": {
+   "departments": [
+    "Sales",
+    "Support",
+    "Accounts",
+    "People team"
+   ],
+   "say_together": [
+    {
+     "if": "\\b(?:14|fourteen) days\\b",
+     "also": "deliver|receiv|arriv",
+     "tell": "Say that the 14 days start at delivery."
+    }
+   ]
+  }
+ }
+]

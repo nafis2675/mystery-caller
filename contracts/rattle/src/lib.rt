@@ -1,0 +1,18 @@
+#[total]
+pub fn cancellation_fee(guests: u8, rate: u16, same_day: bool) -> u32
+    requires { 1 ≤ guests }
+    ensures { result ≡ specs.cancellation_fee guests rate same_day }
+{
+    if same_day { (guests as u32) * (rate as u32) } else { 0 }
+}
+
+#[total]
+pub fn may_cancel(verified_match: bool, readback: bool, approved: bool) -> bool
+    ensures { result ≡ specs.may_cancel verified_match readback approved }
+{
+    if verified_match {
+        if readback { approved } else { false }
+    } else {
+        false
+    }
+}

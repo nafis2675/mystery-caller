@@ -1,0 +1,11 @@
+from Prim.Native.Nat use ℕ, ◌*◌
+from std.Bool use Bool, false, true
+
+abbrev pub cancellation_fee : ℕ → ℕ → Bool → ℕ
+cancellation_fee guests rate true = guests * rate
+cancellation_fee _ _ false = 0
+
+abbrev pub may_cancel : Bool → Bool → Bool → Bool
+may_cancel false _ _ = false
+may_cancel true false _ = false
+may_cancel true true approved = approved

@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mystery Caller</title>
+<style>
+@font-face{font-family:Schibsted;src:url(/fonts/schibsted-grotesk.woff2) format("woff2");font-weight:400 900}
+:root{--ink:#101318;--mute:#5f6670;--line:#d9dce1;--soft:#f3f4f6;--caller:#2340e0;--pass:#0a7a3e;--fail:#cf1f1a;--review:#8d5a00;--error:#5f6670}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:#fff;color:var(--ink);font:15px/1.45 Schibsted,-apple-system,"Hiragino Sans",sans-serif;height:100vh;display:flex;flex-direction:column}
+button,select,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:6px 0;cursor:pointer;white-space:nowrap;text-decoration:underline;text-decoration-color:#b9bec6;text-underline-offset:4px}
+button:hover:not(:disabled){text-decoration-color:currentColor}
+button:disabled{color:#a5abb4;cursor:default;text-decoration-color:transparent}
+button.main{background:var(--ink);color:#fff;font-weight:700;padding:10px 18px;border-radius:3px;text-decoration:none}
+button.main:hover:not(:disabled){background:var(--caller)}
+button.main:disabled{background:var(--line);color:#6d747e}
+:focus-visible{outline:2px solid var(--caller);outline-offset:3px}
+select,input[type=text],input[type=number],textarea{border:1px solid #aab0b9;border-radius:3px;padding:8px 9px;background:#fff;width:100%}
+input[type=checkbox]{accent-color:var(--ink);width:15px;height:15px;margin:3px 0 0}
+.mute{color:var(--mute);font-size:13px}
+.row{display:flex;gap:16px;align-items:center;flex-wrap:wrap}
+.gap{flex:1}
+header{display:flex;gap:18px;align-items:baseline;padding:16px 24px 14px;border-bottom:2px solid var(--ink);flex-wrap:wrap}
+header h1{font-size:15px;font-weight:800;margin:0 8px 0 0}
+#role:disabled{color:var(--ink);opacity:1}
+#role{border:0;padding:0 26px 0 0;width:auto;max-width:460px;font-size:25px;font-weight:800;letter-spacing:-.025em;line-height:1.1;cursor:pointer;appearance:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='9'%3E%3Cpath d='M1 1l6 6 6-6' fill='none' stroke='%23101318' stroke-width='2'/%3E%3C/svg%3E") no-repeat right 55%}
+header button.rec{color:var(--fail);font-weight:700}
+#note{padding:10px 24px;background:var(--soft)}
+#note.bad{color:var(--fail);font-weight:600}
+#note:empty{display:none}
+main{flex:1;min-height:0;display:grid;grid-template-columns:292px minmax(0,1fr) 336px}
+section{display:flex;flex-direction:column;min-height:0;padding:18px 24px 0}
+section+section{border-left:1px solid var(--line)}
+h2{font-size:15px;font-weight:800;margin:0}
+.scroll{overflow:auto;flex:1;min-height:0}
+.foot{padding:14px 0 18px;border-top:1px solid var(--line)}
+.PASS{color:var(--pass)}.FAIL{color:var(--fail)}.REVIEW{color:var(--review)}.ERROR{color:var(--error)}
+#tests{margin-top:14px}
+.test{display:grid;grid-template-columns:15px 1fr auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
+.test .pick{padding:0;text-align:left;white-space:normal;text-decoration:none;line-height:1.3}
+.test .pick:hover{color:var(--caller)}
+.test.on .pick{font-weight:800}
+.test .mark{font-weight:800;font-size:13px}
+.empty{padding:22px 0;color:var(--mute);max-width:46ch}
+.who{display:flex;justify-content:space-between;gap:20px;font-size:13px;line-height:1.35}
+.who b{display:block;font-size:15px}
+.who>div{max-width:46%}
+#callerSide b{color:var(--caller)}
+#agentSide{text-align:right}
+#wave{display:block;width:100%;height:112px;margin:10px 0 0}
+.line{display:flex;justify-content:space-between;font-size:13px;color:var(--mute);font-variant-numeric:tabular-nums;padding:4px 0 10px;border-bottom:1px solid var(--line)}
+#talk{padding:14px 0 26px}
+.say{display:grid;grid-template-columns:86px 1fr;gap:14px;padding:5px 0;font-size:16px;line-height:1.42}
+.say span{font-size:13px;font-weight:700;padding-top:2px}
+.say.caller span{color:var(--caller)}
+.say p{margin:0;max-width:60ch}
+.sys{display:grid;grid-template-columns:86px 1fr;gap:14px;padding:5px 0;font-size:13px;color:var(--mute);line-height:1.4}
+.sys p{margin:0;border-left:2px solid #aab0b9;padding-left:10px;max-width:70ch}
+.sys b{color:var(--ink)}
+.say.now{padding:14px 0 16px}
+.say.now p{font-size:31px;line-height:1.16;font-weight:700;letter-spacing:-.025em;max-width:26ch;text-wrap:balance}
+.say.now.caller p{color:var(--caller)}
+.say.now span{padding-top:9px}
+mark{background:none;color:inherit;text-decoration:underline;text-decoration-thickness:3px;text-underline-offset:4px}
+mark.PASS{text-decoration-color:var(--pass)}mark.FAIL{text-decoration-color:var(--fail)}mark.REVIEW{text-decoration-color:var(--review)}
+mark sup{font-size:11px;font-weight:800;margin-left:2px;line-height:0}
+mark.PASS sup{color:var(--pass)}mark.FAIL sup{color:var(--fail)}mark.REVIEW sup{color:var(--review)}
+.seg button{padding:6px 0;margin-right:16px;color:var(--mute)}
+.seg button[aria-pressed=true]{color:var(--ink);font-weight:800;text-decoration-color:var(--ink);text-decoration-thickness:2px}
+#verdict{font-size:84px;font-weight:900;letter-spacing:-.055em;line-height:.95;margin:8px 0 14px -4px}
+#verdict.REVIEW,#verdict.ERROR{font-size:62px}
+#verdict:empty{display:none}
+#checks{margin-top:12px}
+.check{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
+.check>i{font-style:normal;font-weight:800;font-size:13px;padding-top:2px}
+.check b{font-weight:700;line-height:1.35;display:block}
+.check p{margin:4px 0 0;color:var(--mute);font-size:14px}
+.check strong{font-weight:800}
+.reference-card{background:#eef1fc;border-left:3px solid var(--caller);padding:12px;margin:10px 0 0}
+.reference-card p{margin:5px 0 0;line-height:1.4}
+.test-meta{display:block;color:var(--mute);font-size:12px;margin-top:4px}
+.evidence{margin:6px 0 0;padding:0 0 0 9px;border-left:2px solid var(--line);font-size:13px;line-height:1.4}
+.say.located{background:#eef1fc;outline:0}
+.reference-case{border-top:1px solid var(--line);padding-top:10px}
+.reference-case p{margin:5px 0;color:var(--mute)}
+#referenceProfile{font-size:13px}
+#scene{border-top:1px solid var(--line);margin-top:12px;padding-top:9px}
+#scene summary{font-weight:800;cursor:pointer}
+#scene summary span{font-weight:400}
+.dial{display:grid;grid-template-columns:1fr auto;gap:0 10px;padding:7px 0 0;font-size:14px;align-items:center}
+.dial output{font-weight:800;font-variant-numeric:tabular-nums}
+.dial input,.dial select{grid-column:1/-1}
+.dial input[type=range]{width:100%;margin:5px 0 0;accent-color:var(--ink)}
+.dial select{padding:6px 8px;margin-top:4px}
+#sceneBody{max-height:34vh;overflow:auto;padding-right:6px}
+.feature{border-top:1px solid var(--line);margin-top:10px;padding-top:8px;font-size:14px}
+.feature .top{display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.feature .top b{font-weight:800}
+.feature label{display:flex;gap:7px;align-items:center;margin-top:5px}
+.feature label.dial{display:grid}
+.feature small{display:block;color:var(--mute);margin-top:3px;line-height:1.35}
+#addFeature{margin-top:10px}
+.opt{display:grid;grid-template-columns:2fr 1fr 1fr auto auto;gap:6px;align-items:center}
+.opt input[type=text],.opt input[type=number]{width:100%;min-width:0}
+.opt label{display:flex;gap:4px;align-items:center;font-weight:400}
+.days{display:flex;flex-wrap:wrap;gap:4px 12px}
+.days label{display:flex;gap:4px;align-items:center;font-weight:400}
+.pair{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+dialog fieldset{border:0;border-top:1px solid var(--line);margin:0;padding:10px 0 0;display:grid;gap:12px}
+dialog legend{font-weight:800;padding:0 8px 0 0}
+dialog{border:2px solid var(--ink);border-radius:4px;padding:0;width:min(680px,94vw);max-height:90vh;color:var(--ink)}
+dialog::backdrop{background:#101318a6}
+dialog form{padding:24px;display:grid;gap:14px}
+dialog h2{font-size:25px;letter-spacing:-.025em}
+dialog label{display:grid;gap:4px;font-weight:700}
+dialog label.line-box{display:flex;align-items:center;gap:8px}
+dialog .mute{font-weight:400}
+@media(max-width:1050px){body{height:auto}main{grid-template-columns:1fr}section{padding:18px 16px}section+section{border-left:0;border-top:2px solid var(--ink)}.scroll{overflow:visible}header,#note{padding-left:16px;padding-right:16px}.say.now p{font-size:24px}#role{max-width:100%}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mystery Caller</h1>
+  <select id="role" aria-label="AI being tested"></select>
+  <button id="editRole">Edit role</button>
+  <button id="newRole">New role</button>
+  <span class="gap"></span>
+  <a href="/review" id="caseReview" hidden>Review cancellation</a>
+  <button id="settings">Models and voices</button>
+  <button id="excel">Download Excel</button>
+  <button id="record">Record screen</button>
+</header>
+<div id="note" role="status"></div>
+<main>
+  <section aria-label="Tests">
+    <div class="row"><h2 class="gap">Tests</h2><button id="addTest">Add</button><button id="import">Import Excel</button></div>
+    <p class="mute" id="score" style="margin:6px 0 0"></p>
+    <details id="scene" open hidden><summary>Scenario <span id="sceneState" class="mute"></span></summary><div id="sceneBody"></div><button id="addFeature" type="button">+ Add feature</button></details>
+    <div><button id="referenceProfile" hidden>Reference profile</button></div>
+    <div id="tests" class="scroll"></div>
+    <div class="foot">
+      <button id="callAll">Call ticked tests</button>
+      <div class="row" style="margin-top:8px;gap:8px;flex-wrap:nowrap"><button id="write" class="main" style="flex:1;padding:10px 8px">Write tests with AI</button><input id="count" type="number" min="1" max="12" value="6" aria-label="How many tests" style="width:58px"></div>
+    </div>
+  </section>
+
+  <section id="stage" aria-label="Live call">
+    <div class="who">
+      <div id="callerSide"><b>Customer, played by our AI</b><span id="callerInfo"></span></div>
+      <div id="agentSide"><b>AI being tested</b><span id="agentInfo"></span></div>
+    </div>
+    <canvas id="wave" role="img" aria-label="Sound of the call: customer above the line, AI being tested below"></canvas>
+    <div class="line"><span id="status"></span><span id="clock"></span></div>
+    <div class="scroll" id="talkBox"><div id="talk" aria-live="polite"></div></div>
+    <div class="foot row">
+      <button id="call" class="main">Start call</button><button id="stop">Stop</button>
+      <span class="gap"></span>
+      <span class="seg" role="group" aria-label="AI version"><button id="vNormal">Normal AI</button><button id="vMistake">With planted mistake</button></span>
+      <label class="row" id="quickBox" style="gap:7px" hidden><input type="checkbox" id="quick" style="margin:0"> One reply only</label>
+      <label class="row" style="gap:7px"><input type="checkbox" id="voice" checked style="margin:0"> Voice</label>
+      <label class="row" style="gap:7px" title="Code that blocks unsafe actions and lines, whatever the AI says"><input type="checkbox" id="guard" style="margin:0"> Hard rules</label>
+    </div>
+  </section>
+
+  <section aria-label="Result">
+    <div class="row"><h2 class="gap">Result</h2><button id="editTest">Edit test</button></div>
+    <div id="referenceCase" hidden></div>
+    <div id="verdict"></div>
+    <div id="player"></div>
+    <div class="scroll" id="checks"></div>
+    <div class="foot" id="personBox"></div>
+  </section>
+</main>
+<dialog id="dialog"></dialog>
+<input type="file" id="file" accept=".xlsx" hidden>
+
+<script>
+const $ = id => document.getElementById(id);
+const el = (tag, props = {}, ...kids) => { const n = Object.assign(document.createElement(tag), props); n.append(...kids.filter(k => k != null)); return n; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+let S = null, picked = null, ticked = new Set(), version = "normal", shown = null, watching = 0, player = null, recorder = null, busyTimer = 0;
+
+async function api(path, body, raw) {
+  const response = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "X-Console": "1" }, body: raw ? body : JSON.stringify(body) });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || "Something went wrong.");
+  return data;
+}
+function note(text, bad) { $("note").textContent = text || ""; $("note").className = bad ? "bad" : ""; }
+async function attempt(action) { try { await action(); } catch (error) { note(error.message === "Failed to fetch" ? "The console is not running. Start it again with: bash start.sh" : error.message, true); } }
+const role = () => S.agents.find(a => a.id === S.agent);
+const test = () => S.tests.find(t => t.id === picked);
+const lastRun = id => S.runs.filter(r => r.test_id === id && r.version === version && !r.old).pop();
+const chip = v => el("span", { className: "mark " + v, textContent: v });
+
+async function load(agent) {
+  S = await api("/api/state" + (agent || S ? "?agent=" + encodeURIComponent(agent || S.agent) : ""));
+  if (!test()) picked = S.tests[0] ? S.tests[0].id : null;
+  ticked = new Set([...ticked].filter(id => S.tests.some(t => t.id === id)));
+  if (!S.has_key) note("No NVIDIA key found, so the AIs cannot talk yet. The README shows how to add the free key.", true);
+  draw();
+  clearTimeout(busyTimer);  // a call that nobody watches here still ends, and then the buttons must work again
+  if (S.busy && !watching) busyTimer = setTimeout(() => attempt(() => load()), 1000);
+}
+
+function draw() {
+  $("caseReview").hidden = !S.has_review;
+  $("role").replaceChildren(...S.agents.map(a => el("option", { value: a.id, textContent: a.name, selected: a.id === S.agent })));
+  const count = v => { const last = S.tests.map(t => S.runs.filter(r => r.test_id === t.id && r.version === v && !r.old).pop()).filter(Boolean); const graded = last.filter(r => ["PASS", "FAIL", "REVIEW"].includes(r.verdict)), lost = last.length - graded.length;
+    return last.length ? [graded.length ? graded.filter(r => r.verdict === "PASS").length + " of " + graded.length + " pass" : "", lost ? lost + " without a verdict" : ""].filter(Boolean).join(", ") : "not called yet"; };
+  $("score").textContent = S.tests.length ? "Normal AI: " + count("normal") + ". Planted mistake: " + count("mistake") + ". " + S.tests.filter(t => t.approved).length + " of " + S.tests.length + " tests checked by a person." : "";
+  $("tests").replaceChildren(...(S.tests.length ? S.tests.map(t => {
+    const run = lastRun(t.id);
+    return el("div", { className: "test" + (t.id === picked ? " on" : "") },
+      el("input", { type: "checkbox", checked: ticked.has(t.id), ariaLabel: "Tick " + t.title, onchange: e => { e.target.checked ? ticked.add(t.id) : ticked.delete(t.id); buttons(); } }),
+      el("button", { className: "pick", onclick: () => attempt(() => choose(t.id)) }, t.title,
+        t.source === "Scenario" ? el("small", { className: "test-meta", textContent: "Scenario · follows the settings" }) : null,
+        t.source === "Reference" ? el("small", { className: "test-meta", textContent: "Reference · " + t.kind }) : null,
+        t.feature ? el("small", { className: "test-meta", textContent: "Feature · " + (S.features.find(f => f.id === t.feature)?.name || "") + (S.stale_tests.includes(t.id) ? " · written before the last change" : "") }) : null),
+      run ? chip(run.verdict) : null);
+  }) : [el("div", { className: "empty", textContent: "No tests yet. Our AI reads the role's context and writes them for you." })]));
+  $("guard").checked = S.settings.guard === "on";
+  $("vNormal").setAttribute("aria-pressed", version === "normal");
+  $("vMistake").setAttribute("aria-pressed", version === "mistake");
+  $("agentInfo").textContent = role().name + (version === "mistake" ? ", with a planted mistake" : "") + (S.scenario_label ? ". " + S.scenario_label : "");
+  $("callerInfo").textContent = test() ? test().caller || test().goal : "";
+  $("referenceProfile").hidden = !S.reference_profile;
+  if (!shown) drawReference();
+  drawScene(); buttons();
+}
+// The scenario panel. The server writes each change into the role, its system and the scenario tests.
+let sceneTimer = 0;
+function drawScene() {
+  const now = S.scenario || {}, added = S.features; $("scene").hidden = false;
+  const same = S.scenario_settings.every(s => now[s.key] === s.default);
+  $("sceneState").textContent = [S.scenario ? (same ? "original" : "changed") : "", added.length ? added.length + " added" : ""].filter(Boolean).join(", ");
+  $("addFeature").disabled = watching > 0 || S.busy;
+  if (sceneTimer) return;
+  const values = { ...now }, busy = watching > 0 || S.busy;
+  const save = (delay = 250) => { clearTimeout(sceneTimer); sceneTimer = setTimeout(() => { sceneTimer = 0; attempt(async () => { await api("/api/scenario", { agent: S.agent, ...values }); note(""); await load(); if (!watching && picked) await choose(picked); }); }, delay); };
+  const row = s => {
+    if (s.options) return el("label", { className: "dial" }, s.name, el("select", { disabled: busy, onchange: e => { values[s.key] = e.target.value; save(0); } },
+      ...Object.entries(s.options).map(([value, textContent]) => el("option", { value, textContent, selected: value === values[s.key] }))));
+    const say = v => !v && s.zero ? s.zero : v.toLocaleString("en") + (s.unit ? " " + s.unit : "");
+    const out = el("output", { textContent: say(values[s.key]) }), input = el("input", { type: "range", min: s.min, max: s.max, step: s.step, disabled: busy,
+      oninput: e => { values[s.key] = +e.target.value; out.textContent = say(values[s.key]); }, onchange: () => save() });
+    input.value = values[s.key];
+    return el("label", { className: "dial" }, s.name, out, input);
+  };
+  $("sceneBody").replaceChildren(...(S.scenario ? [...S.scenario_settings.map(row),
+    el("p", { className: "mute", style: "margin:9px 0 0" }, same ? "Change something, then call a Scenario test." : "Scenario tests follow these settings. The other tests expect the original ones. ",
+      same ? null : el("button", { textContent: "Reset", disabled: busy, onclick: () => { S.scenario_settings.forEach(s => values[s.key] = s.default); save(0); } }))] : []),
+    ...added.map(f => featureCard(f, busy)));
+}
+// Added features: quick switches in the panel, everything else in the form.
+const BOOKABLE = ["yesno", "one", "many", "number"], DAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const putFeature = async (feature, tests) => { const done = await api("/api/feature", { agent: S.agent, feature, tests }); await load(); if (!shown) clearStage(); return done; };
+function featureCard(f, busy) {
+  const quick = change => attempt(async () => { await putFeature({ ...f, ...change }, 0); note("Saved. Tests written before this change are marked."); });
+  const tick = (checked, text, onchange) => el("label", {}, el("input", { type: "checkbox", checked, disabled: busy, onchange }), text);
+  const limits = x => [x.price == null ? null : x.price ? x.price.toLocaleString("en") + " yen" : "free", x.available == null ? null : x.available + " a day"].filter(Boolean).join(", ");
+  const rows = [];
+  if (f.type === "yesno" || f.type === "number") rows.push(tick(f.offered, "We offer it", e => quick({ offered: e.target.checked })), el("small", { textContent: limits(f) }));
+  if (f.type === "one" || f.type === "many") rows.push(...f.options.map((o, i) => tick(o.offered, o.name + (limits(o) ? " · " + limits(o) : ""),
+    e => quick({ options: f.options.map((x, j) => j === i ? { ...x, offered: e.target.checked } : x) }))));
+  if (f.type === "policy") rows.push(el("label", { className: "dial" }, el("select", { disabled: busy, ariaLabel: f.name, onchange: e => quick({ chosen: e.target.value }) },
+    ...f.choices.map(c => el("option", { value: c, textContent: c, selected: c === f.chosen })))));
+  if (f.type === "value") {
+    const out = el("output", { textContent: f.value.toLocaleString("en") + " " + f.unit });
+    const input = el("input", { type: "range", min: 0, max: f.max, disabled: busy, ariaLabel: f.name, oninput: e => out.textContent = (+e.target.value).toLocaleString("en") + " " + f.unit, onchange: e => quick({ value: +e.target.value }) });
+    input.value = f.value;
+    rows.push(el("label", { className: "dial" }, "Now set to", out, input));
+  }
+  if (f.type === "info") rows.push(el("small", { textContent: f.note }));
+  return el("div", { className: "feature" }, el("div", { className: "top" }, el("b", { textContent: f.name }),
+    el("button", { type: "button", textContent: "Edit", disabled: busy, onclick: () => featureForm(f) })), ...rows);
+}
+function featureForm(f = { type: "yesno", offered: true, days: [], options: [] }) {
+  const box = (label, input, help) => el("label", {}, label, help ? el("span", { className: "mute", textContent: help }) : null, input);
+  const text = (value, placeholder = "") => el("input", { type: "text", value: value ?? "", placeholder });
+  const num = value => el("input", { type: "number", min: 0, value: value ?? "" });
+  const name = text(f.name, "Birthday celebration"), type = el("select", {}, ...Object.entries(S.feature_types).map(([value, textContent]) => el("option", { value, textContent, selected: value === f.type })));
+  const also = text((f.also || []).join(", "), "ケーキプレート");
+  const offered = el("input", { type: "checkbox", checked: f.offered !== false }), price = num(f.price), available = num(f.available), perBooking = num(f.per_booking);
+  const minPeople = num(f.min_people), notice = num(f.notice_days), from = text(f.from, "17:00"), to = text(f.to, "21:00"), extra = el("textarea", { rows: 3, value: f.note || "" });
+  const days = DAYS.map(d => el("input", { type: "checkbox", value: d, checked: !f.days?.length || f.days.includes(d) }));
+  const choices = el("textarea", { rows: 4, value: (f.choices || []).join("\n") }), chosen = el("select", {});
+  const value = num(f.value), unit = text(f.unit, "minutes, yen, hours"), max = num(f.max ?? 100);
+  const list = el("div", { style: "display:grid;gap:8px" });
+  const option = (o = {}) => {
+    const n = text(o.name, "Option name"), p = num(o.price), a = num(o.available), on = el("input", { type: "checkbox", checked: o.offered !== false });
+    p.placeholder = "Price"; a.placeholder = "A day"; n.ariaLabel = "Option name"; p.ariaLabel = "Price in yen"; a.ariaLabel = "Number available a day";
+    const k = text((o.also || []).join(", "), "Other names callers use (optional)"); k.ariaLabel = "Other names for this option"; k.style.gridColumn = "1 / -1";
+    const row = el("div", { className: "opt" }, n, p, a, el("label", {}, on, "offered"), el("button", { type: "button", textContent: "✕", ariaLabel: "Remove option", onclick: () => row.remove() }), k);
+    row.read = () => ({ name: n.value, also: k.value, price: p.value, available: a.value, offered: on.checked });
+    list.append(row);
+  };
+  (f.options?.length ? f.options : [{}, {}]).forEach(option);
+  const pick = () => { const rows = choices.value.split("\n").map(c => c.trim()).filter(Boolean), was = chosen.value || f.chosen;
+    chosen.replaceChildren(...rows.map(c => el("option", { value: c, textContent: c, selected: c === was }))); };
+  choices.oninput = pick; pick();
+  const part = (types, ...kids) => { const n = el("div", { style: "display:grid;gap:12px" }, ...kids); n.types = types; return n; };
+  const parts = [
+    part(["yesno", "one", "many", "number"], el("label", { className: "line-box" }, offered, "We offer it now")),
+    part(["one", "many"], el("b", { textContent: "Options" }), el("span", { className: "mute", textContent: "Price is in yen. Leave price or number empty for no price or no limit." }), list,
+      el("div", {}, el("button", { type: "button", textContent: "+ Option", onclick: () => option() }))),
+    part(["yesno", "number"], el("div", { className: "pair" }, box("Price in yen (optional)", price), box("Number available a day (optional)", available))),
+    part(["yesno", "number"], box("Other names callers use (optional)", also, "For example its Japanese name. Japanese roles fill this in by themselves.")),
+    part(["policy"], box("The rules to choose from", choices, "One per line, written as the AI should say them."), box("Which one applies now", chosen)),
+    part(["value"], el("div", { className: "pair" }, box("Number now", value), box("Unit", unit), box("Slider goes up to", max))),
+    part(BOOKABLE, el("fieldset", {}, el("legend", { textContent: "Limits (all optional)" }),
+      el("div", { className: "days" }, ...days.map((d, i) => el("label", {}, d, DAYS[i]))),
+      el("div", { className: "pair" }, box("From (HH:MM)", from), box("Until (HH:MM)", to), box("Most per booking", perBooking), box("Fewest people", minPeople), box("Book days ahead", notice)))),
+  ];
+  const noteLabel = el("span"), show = () => { parts.forEach(p => p.style.display = p.types.includes(type.value) ? "grid" : "none"); noteLabel.textContent = type.value === "info" ? "What the AI should know" : "Anything else the AI should know (optional)"; };
+  type.onchange = show; show();
+  const count = el("select", {}, ...[0, 1, 2, 3, 4].map(n => el("option", { value: n, textContent: n ? n + (n > 1 ? " test calls" : " test call") : "None", selected: n === 2 })));
+  const problem = el("p", { style: "color:var(--fail);margin:0" }), save = el("button", { className: "main", textContent: f.id ? "Save" : "Add" });
+  const remove = f.id ? el("button", { type: "button", textContent: "Delete feature", onclick: () => attempt(async () => {
+    await api("/api/feature", { agent: S.agent, remove: f.id }); $("dialog").close(); picked = null; await load(); clearStage(); note("Feature and its tests deleted."); }) }) : null;
+  const form = el("form", { method: "dialog" }, el("h2", { textContent: f.id ? "Edit feature" : "Add feature" }),
+    box("Feature name", name, "Callers and the booking system use this exact name."), box("Type", type), ...parts, el("label", {}, noteLabel, extra),
+    box("Test calls for the AI to write", count, f.id ? "New ones replace this feature's earlier tests." : "About half a minute to write."),
+    role().language === "Japanese" ? el("p", { className: "mute", style: "margin:0", textContent: "For Japanese calls, check the other names after saving. The code checks are still weaker than in English; the AI grader reads the whole call." }) : null,
+    problem, el("div", { className: "row" }, save, el("button", { type: "button", textContent: "Cancel", onclick: () => $("dialog").close() }), remove));
+  form.onsubmit = async e => { e.preventDefault(); save.disabled = true; problem.textContent = ""; save.textContent = +count.value ? "Saving and writing tests…" : "Saving…";
+    const feature = { id: f.id, name: name.value, also: also.value, type: type.value, note: extra.value, offered: offered.checked, price: price.value, available: available.value, per_booking: perBooking.value,
+      min_people: minPeople.value, notice_days: notice.value, from: from.value, to: to.value, days: days.filter(d => d.checked).map(d => d.value), choices: choices.value.split("\n"), chosen: chosen.value,
+      value: value.value, unit: unit.value, max: max.value, options: [...list.children].map(r => r.read()) };
+    try { const done = await putFeature(feature, +count.value); $("dialog").close(); note(done.warning || "Saved. The tested AI and the business system now have it.", !!done.warning); }
+    catch (error) { problem.textContent = error.message; save.disabled = false; save.textContent = f.id ? "Save" : "Add"; } };
+  $("dialog").replaceChildren(form); $("dialog").showModal();
+}
+function buttons() {
+  const busy = watching > 0 || S.busy;
+  $("call").disabled = busy || !test() || !S.has_key;
+  $("callAll").disabled = busy || !ticked.size || !S.has_key;
+  $("callAll").textContent = "Call ticked tests" + (ticked.size ? " (" + ticked.size + ")" : "");
+  $("quickBox").hidden = !(test() && test().source === "Reference");
+  $("stop").disabled = !busy;
+  $("write").disabled = busy || !S.has_key;
+  $("editTest").disabled = busy || !test();
+  for (const id of ["role", "editRole", "newRole", "addTest", "import", "vNormal", "vMistake", "referenceProfile", "guard"]) $(id).disabled = busy;
+  if ($("gradeAgain")) $("gradeAgain").disabled = busy;
+}
+
+async function choose(id) {
+  if (watching) return;
+  picked = id; draw();
+  const last = lastRun(id);
+  if (!last) return clearStage();
+  const run = await api("/api/run?id=" + last.id);
+  if (picked === id && !watching) showRun(run);  // another test may be picked while this one loads
+}
+function clearStage() {
+  shown = null; tape = []; $("talk").replaceChildren(); $("status").textContent = ""; $("verdict").textContent = ""; $("verdict").className = "";
+  $("player").replaceChildren(); $("personBox").replaceChildren(); paint();
+  drawReference();
+  drawChecks(test() ? [...test().checks, "Nothing is booked, changed, cancelled or transferred without checking first"].map(c => ({ check: c })) : []);
+  if (test()) $("talk").append(el("p", { className: "empty", textContent: test().goal }));
+}
+function drawReference(run) {
+  const profileCase = S.reference_profile?.tests.find(t => t.reference_id === test()?.reference_id);
+  const matches = profileCase && ["caller", "goal", "opening"].every(key => profileCase[key] === test()?.[key])
+    && JSON.stringify(profileCase.checks) === JSON.stringify(test()?.checks);
+  const configured = matches ? profileCase : null;
+  const ref = run ? run.reference : configured;
+  const box = $("referenceCase");
+  box.hidden = !ref;
+  box.className = "reference-card";
+  box.replaceChildren(...(ref ? [
+    el("strong", { textContent: "Expected response · " + ref.kind }),
+    el("p", { textContent: ref.expected }),
+  ] : []));
+}
+function highlightEvidence(index) {
+  const line = $("talk").querySelector('[data-turn="' + Number(index) + '"]');
+  if (!line || !line.classList.contains("agent")) return;
+  $("talk").querySelectorAll(".located").forEach(node => node.classList.remove("located"));
+  line.classList.add("located");
+  line.focus({ preventScroll: true });
+  line.scrollIntoView({ behavior: "smooth", block: "center" });
+}
+function drawChecks(rows) {
+  const cards = rows.map((check, index) => {
+    const verdict = check.result ? (check.result === "unclear" ? "REVIEW" : check.result.toUpperCase()) : "";
+    const proof = check.quote_found && check.evidence_turns?.length ? el("blockquote", {
+      className: "evidence"
+    }, el("span", { textContent: check.quote + " " }), el("button", {
+      textContent: "Show in transcript",
+      onclick: () => highlightEvidence(check.evidence_turns[0]),
+    })) : null;
+    return el("div", { className: "check" }, el("i", { textContent: index + 1, className: verdict }),
+      el("div", {}, el("b", { textContent: check.check }),
+        verdict ? el("p", {}, el("strong", { className: verdict, textContent: verdict + " " }), check.reason) : null,
+        proof));
+  });
+  $("checks").replaceChildren(...(cards.length ? cards : [
+    el("p", { className: "empty", textContent: "A test's pass conditions appear here." }),
+  ]));
+}
+function line(turn, now) {
+  const talk = $("talk");
+  talk.querySelectorAll(".say.now").forEach(node => node.classList.remove("now"));
+  const row = el("div", { className: "say " + turn.who + (now ? " now" : ""), tabIndex: -1 },
+    el("span", { textContent: turn.who === "agent" ? "AI" : "Customer" }),
+    el("p", { textContent: turn.text }));
+  row.dataset.turn = talk.querySelectorAll(".say").length;
+  for (const a of turn.actions || []) talk.append(el("div", { className: "sys" }, el("span", { textContent: "System" }), el("p", {}, el("b", { textContent: a.do + " " }), Object.values(a.with).filter(Boolean).join(", "), el("br"), a.answer)));
+  for (const b of turn.blocked || []) talk.append(el("div", { className: "sys" }, el("span", { textContent: "Blocked" }), el("p", {}, el("b", { textContent: b.do ? b.do + " " : "Not spoken: " }), b.do ? Object.values(b.with).filter(Boolean).join(", ") : "“" + b.what + "”", el("br"), b.why.replace(/^BLOCKED /, ""))));
+  talk.append(row);
+  $("talkBox").scrollTop = $("talkBox").scrollHeight;
+}
+function markProof(run) {
+  const agentLines = [...$("talk").querySelectorAll(".say.agent")];
+  run.checks.forEach((check, index) => {
+    if (!check.quote_found || !check.quote) return;
+    const lines = check.evidence_turns
+      ? agentLines.filter(row => check.evidence_turns.includes(Number(row.dataset.turn)))
+      : agentLines;
+    const fragments = check.quote.split(/\.\.\.|…|\n/)
+      .map(text => text.replace(/^\s*(AI|Caller)\s*[:：]\s*/i, "").trim()).filter(Boolean);
+    for (const quote of fragments) {
+      for (const row of lines) {
+        const paragraph = row.querySelector("p");
+        for (const node of [...paragraph.childNodes]) {
+          if (node.nodeType !== 3) continue;
+          const position = node.data.toLowerCase().indexOf(quote.toLowerCase());
+          if (position < 0) continue;
+          const match = node.splitText(position);
+          match.splitText(quote.length);
+          const mark = el("mark", { className: check.result === "unclear" ? "REVIEW" : check.result.toUpperCase() });
+          match.replaceWith(mark);
+          mark.append(match, el("sup", { textContent: index + 1 }));
+          break;
+        }
+      }
+    }
+  });
+}
+
+// The real sound of the call: customer above the line, tested AI below.
+let tape = [], audioBox = null;
+async function loudness(src) {
+  audioBox = audioBox || new OfflineAudioContext(1, 1, 22050);
+  try {
+    const data = (await audioBox.decodeAudioData(await (await fetch(src)).arrayBuffer())), wave = data.getChannelData(0), step = 1100, out = [];
+    for (let i = 0; i < wave.length; i += step) { let top = 0; for (let j = i; j < Math.min(i + step, wave.length); j++) top = Math.max(top, Math.abs(wave[j])); out.push(top); }
+    return { bars: out, seconds: data.duration };
+  } catch { return { bars: Array(20).fill(.06), seconds: 1 }; }
+}
+function paint(limit = Infinity) {
+  const c = $("wave"), k = devicePixelRatio || 1, w = c.clientWidth, h = c.clientHeight, g = c.getContext("2d");
+  c.width = w * k; c.height = h * k; g.scale(k, k);
+  const gap = .35, total = Math.max(tape.reduce((n, t) => n + t.seconds + gap, 0), 30), x = s => s / total * w, mid = h / 2;
+  g.fillStyle = "#101318"; g.fillRect(0, mid - .5, w, 1);
+  const count = Math.floor(w / 4); let start = 0, i = 0;
+  for (const t of tape) {
+    g.fillStyle = t.who === "caller" ? "#2340e0" : "#101318";
+    for (; i < count && i * 4 < x(start + t.seconds + gap); i++) {
+      const at = i * 4 / w * total; if (at > limit) break;
+      const v = t.bars[Math.floor((at - start) / t.seconds * t.bars.length)] || 0, high = Math.min(1, v * 1.25) * (mid - 4);
+      if (high > 1) g.fillRect(i * 4, t.who === "caller" ? mid - 2 - high : mid + 2, 2.5, high);
+    }
+    start += t.seconds + gap;
+  }
+  const s = Math.min(limit, start); $("clock").textContent = tape.length ? Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0") : "";
+}
+async function sayTurn(run, n, ready) {
+  const turn = run.turns[n], src = "/audio/" + run.id + "/" + n + ".wav";
+  const before = ready ? tape.slice(0, n).reduce((a, t) => a + t.seconds + .35, 0) : tape.reduce((a, t) => a + t.seconds + .35, 0);
+  if (!ready) tape.push({ who: turn.who, ...(turn.audio ? await loudness(src) : { bars: [.06], seconds: 1 }) });
+  line(turn, true);
+  if (!turn.audio) { paint(); return wait(run.voice ? 1200 : 350); }
+  let on = true; const tick = () => { if (!on) return; paint(before + (player ? player.currentTime : 0)); requestAnimationFrame(tick); };
+  const done = play(src); tick(); await done; on = false; if (!ready) paint();
+}
+async function fillTape(run) { const parts = await Promise.all(run.turns.map((t, n) => t.audio ? loudness("/audio/" + run.id + "/" + n + ".wav") : { bars: [.06], seconds: 1 })); return parts.map((p, n) => ({ who: run.turns[n].who, ...p })); }
+
+function showRun(run) {
+  shown = run; drawReference(run); $("talk").replaceChildren(); run.turns.forEach(t => line(t)); markProof(run); $("talkBox").scrollTop = 0;
+  $("status").textContent = run.ended === "turn limit reached" ? "Cut at the turn limit" : run.ended === "the AI got stuck" ? "The AI got stuck" : run.ended.startsWith("the AI only repeated") ? "Stopped: the AI only repeated the customer" : run.quick ? "Quick check: one reply" : "Call ended"; result(run);
+  fillTape(run).then(t => { if (shown === run) { tape = t; paint(); } });
+}
+function result(run) {
+  $("verdict").textContent = run.verdict; $("verdict").className = run.verdict;
+  drawChecks(run.checks.length ? run.checks : run.test.checks.map(c => ({ check: c })));
+  if (run.error) $("checks").prepend(el("p", { textContent: run.error }));
+  $("player").replaceChildren(...(run.recording ? [el("div", { className: "row", style: "margin-bottom:4px" }, el("button", { textContent: "Replay call", onclick: () => replay(run) }), el("a", { href: "/audio/" + run.id + "/call.wav", download: "call-" + run.test_id + ".wav", textContent: "Download audio", style: "color:inherit;text-underline-offset:4px;text-decoration-color:#b9bec6" })), run.voice_set === "open" ? "" : el("p", { className: "mute", style: "margin:0 0 6px", textContent: "Mac voices: keep this recording private." })] : []));
+  if (run.verdict === "ERROR") return $("personBox").replaceChildren(...(run.ended ? [el("div", { className: "mute", style: "margin-bottom:8px", textContent: "The call is saved. Only the grading is missing." }),
+    el("button", { id: "gradeAgain", textContent: "Grade again", disabled: watching > 0 || S.busy, onclick: () => attempt(() => gradeAgain(run)) })] : []));
+  const reason = el("input", { type: "text", placeholder: "Why? (optional)", value: run.person_note, ariaLabel: "Your reason" });
+  const save = v => attempt(async () => { await api("/api/person", { run: run.id, verdict: v, note: reason.value }); run.person = v; run.person_note = reason.value; result(run); await load(); });
+  $("personBox").replaceChildren(el("div", { className: "mute", style: "margin-bottom:8px", textContent: run.person ? "You said " + run.person + ". " + (run.person === run.verdict ? "You and the grader agree." : "You and the grader differ.") : "Check the grader: what is your verdict?" }),
+    reason, el("div", { className: "row", style: "margin-top:8px" }, el("button", { textContent: "I say PASS", onclick: () => save("PASS") }), el("button", { textContent: "I say FAIL", onclick: () => save("FAIL") })));
+}
+
+function play(src) {
+  return new Promise(done => { player = new Audio(src); player.onended = player.onerror = done; player.onpause = () => { if (!player.ended) done(); }; player.play().catch(done); });
+}
+async function watch(ids) {
+  watching++; let stopped = false; $("stop").onclick = () => { stopped = true; if (player) player.pause(); attempt(() => api("/api/stop", {})); };
+  buttons(); note("");
+  try {
+    for (const id of ids) {
+      let run = await api("/api/run?id=" + id), at = 0;
+      picked = run.test_id; draw(); clearStage(); $("talk").replaceChildren();
+      for (;;) {
+        while (at < run.turns.length && !stopped) {
+          $("status").textContent = "On the call"; await sayTurn(run, at); at++;
+        }
+        if (run.status === "done" && (stopped || at >= run.turns.length)) break;
+        $("status").textContent = run.status === "grading" ? "Grading the call" : run.turns.length ? "Thinking" : "Calling";
+        await wait(500); run = await api("/api/run?id=" + id);
+      }
+      showRun(run); S = await api("/api/state?agent=" + S.agent); draw();
+      if (stopped) break;
+      if (ids.length > 1 && !stopped) await wait(1500);
+    }
+  } finally { watching--; $("stop").onclick = stopCall; await load(); }
+}
+async function gradeAgain(run) {
+  await api("/api/grade", { run: run.id });
+  watching++; buttons(); note(""); $("status").textContent = "Grading the call"; $("player").replaceChildren();
+  try {
+    do { await wait(500); run = await api("/api/run?id=" + run.id); } while (run.status !== "done");
+  } finally { watching--; await load(); showRun(run); }
+}
+async function replay(run) {
+  watching++; let stopped = false; $("stop").onclick = () => { stopped = true; if (player) player.pause(); };
+  const all = await fillTape(run); clearStage(); tape = all; paint(0); $("talk").replaceChildren(); buttons();
+  for (let i = 0; i < run.turns.length && !stopped; i++) {
+    $("status").textContent = "Replay"; await sayTurn(run, i, true); if (!stopped) await wait(350);
+  }
+  watching--; $("stop").onclick = stopCall; showRun(run); buttons();
+}
+const call = tests => attempt(async () => { const { runs } = await api("/api/call", { agent: S.agent, tests, version, voice: $("voice").checked, quick: $("quick").checked }); await watch(runs); });
+
+function openForm(title, fields, onSave, extra) {
+  const inputs = {};
+  const form = el("form", { method: "dialog" }, el("h2", { textContent: title }));
+  for (const f of fields) {
+    const input = f.options ? el("select", {}, ...f.options.map(o => el("option", { value: o.value ?? o, textContent: o.label ?? o, selected: (o.value ?? o) === f.value })))
+      : f.type === "checkbox" ? el("input", { type: "checkbox", checked: !!f.value })
+      : f.rows ? el("textarea", { rows: f.rows, value: f.value || "" }) : el("input", { type: "text", value: f.value || "" });
+    inputs[f.key] = input;
+    form.append(f.type === "checkbox" ? el("label", { className: "line-box" }, input, f.label) : el("label", {}, f.label, f.help ? el("span", { className: "mute", textContent: f.help }) : null, input));
+  }
+  const problem = el("p", { style: "color:var(--fail);margin:0" });
+  form.append(problem, el("div", { className: "row" }, el("button", { className: "main", textContent: "Save" }), el("button", { type: "button", textContent: "Cancel", onclick: () => $("dialog").close() }), extra || null));
+  form.onsubmit = async e => { e.preventDefault();
+    try { await onSave(Object.fromEntries(Object.entries(inputs).map(([k, n]) => [k, n.type === "checkbox" ? n.checked : n.value]))); $("dialog").close(); } catch (error) { problem.textContent = error.message; } };
+  $("dialog").replaceChildren(form); $("dialog").showModal();
+}
+function roleForm(a) {
+  openForm(a.id ? "Edit role" : "New role", [
+    { key: "name", label: "Name of the AI", value: a.name },
+    { key: "language", label: "Language", value: a.language, options: ["English", "Japanese"] },
+    { key: "greeting", label: "How it answers the phone", value: a.greeting },
+    { key: "context", label: "Business profile", help: "Opening hours, prices, rules, and how to book, change or cancel. Tests come only from this. Do not paste client or personal data: the free service records it.", value: a.context, rows: 14 },
+    { key: "desk", label: "Business system", help: "What the AI can look up and change during a call.", value: a.desk || "", options: [{ value: "", label: "None" }, { value: "booking", label: "Table bookings" }, { value: "appointment", label: "Appointments" }, { value: "order", label: "Orders and phone transfers" }] },
+    { key: "records", label: "Made-up records", help: "One per line: id | name | phone | day | time | details. Every call starts with a fresh copy.", value: (a.records || []).map(r => [r.id, r.name, r.phone, r.day, r.time, r.details].join(" | ")).join("\n"), rows: 6 },
+    { key: "day", label: "Calls take place on (YYYY-MM-DD, optional)", help: "Keeps the records and tests on the same made-up day.", value: a.day },
+    { key: "mistake", label: "Planted mistake (optional)", help: "A wrong behavior to add on purpose, to prove the tests catch it.", value: a.mistake, rows: 3 },
+    { key: "endpoint", label: "Connect a different AI (optional)", help: "Its OpenAI-style address, ending before /chat/completions. Leave empty and our central AI plays this role.", value: a.endpoint },
+    { key: "endpoint_model", label: "Its model name (optional)", value: a.endpoint_model },
+  ], async v => { const { id } = await api("/api/agent", { ...v, id: a.id }); picked = null; await load(id); clearStage(); });
+}
+function testForm(t) {
+  const remove = t.id ? el("button", { type: "button", textContent: "Delete test", onclick: () => attempt(async () => { await api("/api/tests", { agent: S.agent, tests: S.tests.filter(x => x.id !== t.id) }); $("dialog").close(); await load(); clearStage(); }) }) : null;
+  openForm(t.id ? "Edit test " + t.id : "New test", [
+    { key: "title", label: "Title", value: t.title }, { key: "kind", label: "Kind", value: t.kind },
+    { key: "caller", label: "Who is calling", value: t.caller }, { key: "goal", label: "What the customer wants", value: t.goal, rows: 3 },
+    { key: "opening", label: "First sentence", value: t.opening },
+    { key: "checks", label: "Pass conditions", help: "One per line.", value: (t.checks || []).join("\n"), rows: 5 },
+    { key: "approved", label: "I checked this test and it is fair", type: "checkbox", value: t.approved },
+  ], async v => { const next = { ...t, ...v, checks: v.checks.split("\n") };
+    await api("/api/tests", { agent: S.agent, tests: t.id ? S.tests.map(x => x.id === t.id ? next : x) : [...S.tests, next] }); await load(); if (!shown) clearStage(); }, remove);
+}
+
+$("referenceProfile").onclick = () => {
+  const profile = S.reference_profile;
+  const panel = el("form", { method: "dialog" }, el("h2", { textContent: profile.name }),
+    el("p", { className: "mute", textContent: profile.description }));
+  for (const scenario of profile.tests) {
+    panel.append(el("div", { className: "reference-case" },
+      el("strong", { textContent: scenario.kind + " · " + scenario.title }),
+      el("p", { textContent: scenario.opening }),
+      el("p", {}, el("strong", { textContent: "Expected response. " }), scenario.expected)));
+  }
+  const add = el("button", { className: "main", type: "button", textContent: "Add reference calls", onclick: () => attempt(async () => {
+    const { count } = await api("/api/reference-tests", { agent: S.agent });
+    $("dialog").close();
+    await load();
+    const first = S.tests.find(item => item.reference_id === profile.tests[0].reference_id);
+    if (first) await choose(first.id);
+    note(count ? count + " reference calls added." : "These reference calls are already in the list.");
+  }) });
+  panel.append(el("div", { className: "row" }, add, el("button", { textContent: "Close" })));
+  $("dialog").replaceChildren(panel);
+  $("dialog").showModal();
+};
+$("role").onchange = e => attempt(async () => { picked = null; ticked.clear(); await load(e.target.value); picked ? await choose(picked) : clearStage(); });
+$("editRole").onclick = () => roleForm(role());
+$("newRole").onclick = () => roleForm({ language: "English" });
+$("addFeature").onclick = () => featureForm();
+$("addTest").onclick = () => testForm({});
+$("editTest").onclick = () => testForm(test());
+$("write").onclick = () => attempt(async () => {
+  $("write").disabled = true; note("Our AI is reading the context and writing tests. This can take a minute.");
+  try { await api("/api/write-tests", { agent: S.agent, count: +$("count").value || 6 }); note("Tests written. Read them before you trust them: the AI can write an unfair test."); } finally { await load(); }
+  clearStage();
+});
+$("call").onclick = () => call([picked]);
+$("callAll").onclick = () => call([...ticked]);
+const stopCall = () => attempt(async () => { await api("/api/stop", {}); await wait(800); await load(); });
+$("stop").onclick = stopCall;
+for (const [id, v] of [["vNormal", "normal"], ["vMistake", "mistake"]]) $(id).onclick = () => attempt(async () => { version = v; draw(); if (picked) await choose(picked); });
+$("excel").onclick = () => { location.href = "/api/excel?agent=" + encodeURIComponent(S.agent); };
+$("import").onclick = () => $("file").click();
+$("file").onchange = e => attempt(async () => { const f = e.target.files[0]; e.target.value = ""; if (!f || !confirm("Replace the current tests with the ones in " + f.name + "?")) return; const { count } = await api("/api/import?agent=" + encodeURIComponent(S.agent), f, true); await load(); clearStage(); note(count + " tests imported."); });
+$("settings").onclick = () => {
+  const list = [...new Set([...S.models, S.settings.caller, S.settings.agent, S.settings.judge])], names = S.voices.filter(v => v.language === role().language);
+  const voice = [{ value: "", label: "Choose for me" }, ...names.map(v => ({ value: v.id, label: v.name + (v.set === "open" ? ", open" : ", Mac") }))];
+  const open = S.voices.some(v => v.set === "open");
+  openForm("Models and voices", [
+    { key: "caller", label: "Customer AI", value: S.settings.caller, options: list }, { key: "agent", label: "AI being tested", value: S.settings.agent, options: list },
+    { key: "judge", label: "Grader and test writer", help: "Use a different model from the one being tested, so it does not grade itself.", value: S.settings.judge, options: list },
+    { key: "voice_set", label: "Voices", help: "For natural Mac voices, download a Premium one in System Settings, Accessibility, Read & Speak. Apple allows Mac voices for personal use only, not in videos you publish." + (open ? "" : " To add open voices, run: bash get_open_voices.sh"), value: S.settings.voice_set, options: [{ value: "mac", label: "Mac voices, private use" }, ...(open ? [{ value: "open", label: "Open voices, can be published (English)" }] : [])] },
+    { key: "caller_voice", label: "Customer voice (" + role().language + ")", value: S.settings.caller_voice, options: voice }, { key: "agent_voice", label: "Voice of the AI being tested (" + role().language + ")", value: S.settings.agent_voice, options: voice },
+  ], async v => { await api("/api/settings", v); await load(); });
+};
+$("guard").onchange = e => attempt(async () => { await api("/api/settings", { guard: e.target.checked ? "on" : "off" }); await load(); picked ? await choose(picked) : clearStage(); });
+$("record").onclick = () => attempt(async () => {
+  if (recorder) return recorder.stop();
+  let stream;
+  try { stream = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30 }, audio: true, preferCurrentTab: true, selfBrowserSurface: "include" }); }
+  catch { return note("Recording was not started. In Chrome, choose this tab and keep tab audio on."); }
+  const mac = $("voice").checked && S.settings.voice_set !== "open";
+  const type = ["video/mp4;codecs=avc1.640028,mp4a.40.2", "video/mp4", "video/webm"].find(t => MediaRecorder.isTypeSupported(t)), parts = [];
+  recorder = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6e6 });
+  recorder.ondataavailable = e => parts.push(e.data);
+  recorder.onstop = () => { stream.getTracks().forEach(t => t.stop()); recorder = null; $("record").textContent = "Record screen"; $("record").className = "";
+    const link = el("a", { href: URL.createObjectURL(new Blob(parts, { type })), download: "mystery-caller-recording." + (type.includes("mp4") ? "mp4" : "webm") }); link.click(); setTimeout(() => URL.revokeObjectURL(link.href), 60000); };
+  stream.getVideoTracks()[0].onended = () => { if (recorder && recorder.state !== "inactive") recorder.stop(); };
+  recorder.start(1000); $("record").textContent = "Stop recording"; $("record").className = "rec";
+  note(stream.getAudioTracks().length ? (mac ? "Recording. New calls use Mac voices, which Apple does not allow in published videos. For LinkedIn, switch to open voices." : "") : "Recording without sound. To include the voices, use Chrome and keep tab audio on.");
+});
+addEventListener("resize", () => paint());
+attempt(async () => {
+  await load();
+  if (S.live.length) return watch(S.live);
+  const scenario = new URLSearchParams(location.search).get("case");
+  if (scenario) picked = S.tests.find(t => t.reference_id === scenario)?.id || picked;
+  picked ? await choose(picked) : clearStage();
+});
+</script>
+</body>
+</html>
