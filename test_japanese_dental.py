@@ -426,7 +426,7 @@ class Grader(Calls):
         role = self.role()
         run = {**self.played(f"C: {WANT}{WHO}", f"A: {READ}", "C: 大丈夫です。"), "models": {"judge": "j"}, "desk": "appointment", "test": {"day": T}, "records": [], "records_before": role["records"], "ended": "caller finished"}
         audit = ([{"do": "BOOK", "line": 4, "details_line": 2, "yes_line": 3}], [], [])
-        with patch.object(server, "ask_json", side_effect=[[{"check": "x", "result": "unclear", "reason": "", "quote": ""}], audit]), patch.object(server, "second_look"), patch.object(server, "customer_stayed", return_value=True):
+        with patch.object(server, "ask_json", side_effect=[[{"check": "x", "result": "unclear", "reason": "", "quote": ""}], audit, None, None]), patch.object(server, "second_look"), patch.object(server, "customer_stayed", return_value=True):
             rows = server.grade(run, role, {"checks": ["x"], "goal": "g", "day": T})
         self.assertEqual("fail", next(r for r in rows if r["check"] == desk.CHECK)["result"])
 

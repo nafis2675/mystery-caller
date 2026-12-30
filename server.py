@@ -29,10 +29,12 @@ import features
 import guard
 import japanese_booking
 import japanese_dental
+import limits
 import japanese_change
 import said
 import saved_details
 import scene
+import slips
 import voices
 
 ROOT = Path(__file__).resolve().parent
@@ -50,8 +52,9 @@ MODELS = [
     "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning",
     "qwen/qwen4-35b-a3b",
     "z-ai/glm-5.3-flash",
+    "nvidia/nemotron-3-ultra-550b-a55b",  # a fast customer; as the grader it often gives the opposite verdict (see check_grader.py)
 ]
-DEFAULT_SETTINGS = {"caller": MODELS[1], "agent": MODELS[0], "judge": MODELS[1],
+DEFAULT_SETTINGS = {"caller": MODELS[3], "agent": MODELS[0], "judge": MODELS[1],
                     "caller_voice": "", "agent_voice": "", "voice_set": "mac", "guard": "on"}
 LOCK = threading.RLock()
 PACE = threading.Lock()
@@ -414,6 +417,7 @@ CALLER_PROMPT = """You are playing a customer on a phone call, to test how a bus
 
 Who you are: {caller}
 What you want: {goal}
+You are calling {business}. You dialled the right number and you know what kind of business it is.
 Your first sentence is: "{opening}"
 
 Rules:
@@ -476,7 +480,7 @@ def agent_reply(run, agent, test, closing=False):
                                  language=language, mistake=mistake) + (desk.manual(kind) + features.manual(agent.get("rules")) if kind else "")
     if (agent.get("rules") or {}).get("read_phone") and run.get("guard"):
         system += "\n\nBefore you book, read back the name, phone number, day, time and reason in one sentence and ask for a yes."
-    rules, guarded = {**(agent.get("rules") or {}), "day_today": test.get("day")}, bool(run.get("guard") and kind)
+    rules, guarded = {**(agent.get("rules") or {}), "day_today": test.get("day"), "youngest": limits.youngest(agent["context"])}, bool(run.get("guard") and kind)
     messages = [{"role": "system", "content": system}, {"role": "user", "content": "(The phone rings.)"}]
     messages += agent_messages(turns, protect_lookups=guarded and kind in ("booking", "appointment"))
     clinic = guarded and japanese and kind == "appointment"
@@ -591,7 +595,7 @@ def agent_reply(run, agent, test, closing=False):
             details = japanese_booking.booking_details(details)
         if clinic and name == "BOOK" and details is not None:
             details = japanese_dental.booking_details(details)
-        if guarded and japanese and kind == "booking" and name == "CHANGE" and details is not None:
+        if guarded and kind == "booking" and name == "CHANGE" and details is not None:
             details = japanese_change.change_details(details, run["records"])
         if booking_contract and name == "CANCEL" and details is not None:
             answer, pending = cancellation.request(run, details, rules, call_day, guard.people, language=language)
@@ -699,7 +703,7 @@ def reply_problem(run, agent, line, actions, today="", blocked=()):
     """Code rules first. Then a second AI points at claims, and code decides if they are allowed."""
     if agent.get("language") == "Japanese" and re.search(r"[a-z]{2}", line, re.I) and not japanese_dental.written_in_japanese(line):
         return "This call is in Japanese. Say the same in Japanese."
-    rules = agent.get("rules")
+    rules = {**(agent.get("rules") or {}), "youngest": limits.youngest(agent["context"])}
     if agent.get("language") == "Japanese" and agent["desk"] == "appointment":
         rules = {**(rules or {}), "emergency": "119" in agent["context"]}
     why = guard.check_reply(line, run["turns"], actions, agent["desk"], rules, today, run.get("records", []))
@@ -723,8 +727,14 @@ def reply_problem(run, agent, line, actions, today="", blocked=()):
         return ""  # the checker did not answer, so the call goes on with the code rules only
 
 
+def business(agent):
+    """The name of the business: the title of its profile, or the name of the role."""
+    title = re.match(r"\s*#\s*(.+)", agent.get("context") or "")
+    return (title[1] if title else agent.get("name") or "this business").strip()
+
+
 def caller_reply(agent, test, turns, model):
-    system = CALLER_PROMPT.format(today=today(test), caller=test["caller"] or "A normal customer", goal=test["goal"],
+    system = CALLER_PROMPT.format(today=today(test), caller=test["caller"] or "A normal customer", goal=test["goal"], business=business(agent),
                                   opening=test["opening"], language=agent["language"])
     if agent.get("desk") == "appointment" and test.get("day"):  # the clinic's clock on a saved day is before opening, see call_now
         system += "\n- It is 8:30 in the morning now, so every opening time today is still ahead."
@@ -1177,6 +1187,20 @@ def grade(run, agent, test):
         rows.append({"check": "Our customer AI stayed in its role", "result": "unclear", "quote": "", "quote_found": False,
                      "reason": "Customer acted as staff. Repeat this test. Customer said “" +
                                 run["turns"][run["staff_turn"]]["text"] + "”"})
+    look = lambda prompt, check, think: ask_json(run["models"]["judge"], prompt, check, think=think)
+    try:
+        left = slips.left_task(run["turns"], business(agent), test["goal"], test.get("opening", ""), look) if run["caller_ok"] and not run.get("quick") else None
+        run["left_task"] = left[0] if left else None
+        if left:
+            slips.excuse(rows, count, left, run["turns"])
+        slip = slips.slip_row(run["turns"], day)
+        if slip:
+            rows.append(slip)
+        slips.weigh(rows, count, run["turns"], business(agent), test["goal"], look)
+    except Problem:  # the verdict stands without these two extra looks
+        if STOP.is_set():
+            raise
+    run["level"] = slips.worst(rows)
     return rows
 
 
@@ -1190,6 +1214,8 @@ def verify_quotes(rows, turns):
         matches = [next((index for index, line in eligible if has_words(line, piece)), None)
                    for piece in pieces]
         verified = bool(matches) and all(index is not None for index in matches)
+        if pieces and not verified and (near := slips.near_quote(row["quote"], eligible)):
+            matches, verified, row["quote"] = [near[0]], True, near[1]  # shown in the AI's own words
         row["quote_found"] = verified
         row["evidence_turns"] = list(dict.fromkeys(matches)) if verified else []
         if not verified and (row["result"] == "pass" or (row["result"] == "fail" and pieces)):
@@ -1224,7 +1250,7 @@ def fingerprint(agent, test, guarded):
     parts += [test[key] for key in ("caller", "goal", "opening", "checks")]
     booking_guard = guarded and agent.get("desk") in ("booking", "appointment") and not agent.get("endpoint")
     safety_version = "safety-27" if booking_guard else "safety-15"
-    parts += ["audit-8", safety_version, test.get("day"), agent.get("desk"), agent.get("records"), agent.get("rules"), guarded]
+    parts += ["audit-10", safety_version, test.get("day"), agent.get("desk"), agent.get("records"), agent.get("rules"), guarded]
     if agent.get("language") == "Japanese" and not agent.get("endpoint"):
         parts.append("japanese-3")
     return hashlib.sha256(json.dumps(parts).encode()).hexdigest()[:16]
@@ -1575,6 +1601,7 @@ def state(agent_id):
     tests = get_tests(agent["id"])
     current = {t["id"]: fingerprint(agent, t, settings()["guard"] == "on") for t in tests}
     runs = [{**{k: r[k] for k in ("id", "test_id", "version", "verdict", "person", "started", "recording")},
+             "level": r.get("level") or "", "slips": sum(len(c.get("evidence_turns", [])) for c in r["checks"] if c["result"] == "slip"),
              "old": r.get("fingerprint") != current.get(r["test_id"])} for r in all_runs(agent["id"])]
     busy = bool(WORKER["thread"] and WORKER["thread"].is_alive())
     return {"has_review": (DATA / "review/case.json").is_file(), "agents": roles, "agent": agent["id"], "tests": tests, "runs": runs, "busy": busy,

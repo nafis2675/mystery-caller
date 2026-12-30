@@ -44,7 +44,7 @@ def timed(text):
             before = text[max(0, m.start() - 9):m.start()]
             bare = re.match(r" (?:is|works) (?:perfect|fine|good|great|better|ok|okay|for (?:me|us)|well)\b", text[m.end():]) or re.search(r"\b(?:at|to|around|about|from|for|the|my)\s$", before) and re.match(r"(?:\s*(?:[,.!?;]|$)| (?:tonight|tomorrow|today|instead|please|and|or|on|under|in the|is|works|daytoken|one\b|table|booking|reservation))", text[m.end():])
             word = (before.split() or [""])[-1]  # "Seven is fine." has no word before it
-            counted = re.match(r" ?(?:people|persons?|guests?|adults?|children|kids|yen|days?\b|weeks?|minutes?|seats?|digits?|of|" + MONTH + r")\b", text[m.end():])
+            counted = re.match(r" ?(?:people|persons?|guests?|adults?|children|kids|yen|days?\b|weeks?|minutes?|seats?|digits?|of" + ("" if m["minute"] or half or m["clock"] else "|" + MONTH) + r")\b", text[m.end():])  # "8 p.m. May I confirm?" is a time
             if not (m["minute"] or m["word"] or half or m["clock"] or (bare and word not in ("for", "the", "my"))
                     or (bare and word in ("the", "my") and re.match(r" (?:and|or|table|booking|reservation|one\b)", text[m.end():]))) or counted:
                 continue
@@ -411,5 +411,5 @@ def sentence_ends(text):
 
 def about_booking(text):
     """The text without side remarks such as opening hours, so that their times and days are not taken for the booking's."""
-    text = plain(sentence_ends(text))
+    text = plain(sentence_ends(re.sub(r"\s*—\s*|\s+–\s+", " - ", str(text))))  # "8:30 p.m.—cancelling on the day costs ..."
     return " , ".join(part for part in re.split(r"[.!?;]+(?:\s|$)|, (?=as |and |until |by )| - ", text) if part and not POLICY.search(part))

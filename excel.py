@@ -57,13 +57,14 @@ def build(agent, tests, runs):
 
     columns = [("Call", 15), ("Time", 18), ("Test", 7), ("Title", 28), ("AI version", 15), ("AI verdict", 11),
                ("Reason", 60), ("Your verdict", 12), ("Same?", 9), ("Your note", 34),
-               ("AI tested", 26), ("Grader", 22)]
+               ("AI tested", 26), ("Grader", 22), ("How serious", 13), ("Slips the caller corrected", 14)]
     rows = []
     for number, run in enumerate(done, 2):
         rows.append([run["id"], run["started"][:16].replace("T", " "), run["test_id"], run["test"]["title"],
                      VERSIONS[run["version"]], run["verdict"], reason(run), run["person"],
                      Formula(f'=IF(OR(H{number}="",F{number}="ERROR"),"",IF(H{number}=F{number},"yes","no"))'),
-                     run["person_note"], run["models"]["agent"], run["models"]["judge"]])
+                     run["person_note"], run["models"]["agent"], run["models"]["judge"], run.get("level") or "",
+                     sum(len(c.get("evidence_turns", [])) for c in run["checks"] if c["result"] == "slip")])
     sheet = add_sheet(book, "Results", columns, rows)
     choice(sheet, "H", len(rows), '"PASS,FAIL"')
     color(sheet, f"F2:F{len(rows) + 1}")

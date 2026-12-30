@@ -37,7 +37,7 @@ section+section{border-left:1px solid var(--line)}
 h2{font-size:15px;font-weight:800;margin:0}
 .scroll{overflow:auto;flex:1;min-height:0}
 .foot{padding:14px 0 18px;border-top:1px solid var(--line)}
-.PASS{color:var(--pass)}.FAIL{color:var(--fail)}.REVIEW{color:var(--review)}.ERROR{color:var(--error)}
+.PASS{color:var(--pass)}.FAIL{color:var(--fail)}.REVIEW,.SLIP{color:var(--review)}.ERROR{color:var(--error)}
 #tests{margin-top:14px}
 .test{display:grid;grid-template-columns:15px 1fr auto;gap:10px;padding:10px 0;border-top:1px solid var(--line);align-items:start}
 .test .pick{padding:0;text-align:left;white-space:normal;text-decoration:none;line-height:1.3}
@@ -73,6 +73,8 @@ mark.PASS sup{color:var(--pass)}mark.FAIL sup{color:var(--fail)}mark.REVIEW sup{
 #verdict{font-size:84px;font-weight:900;letter-spacing:-.055em;line-height:.95;margin:8px 0 14px -4px}
 #verdict.REVIEW,#verdict.ERROR{font-size:62px}
 #verdict:empty{display:none}
+#level{font-size:19px;font-weight:700;letter-spacing:-.01em;margin:-4px 0 14px}
+#level:empty{display:none}
 #checks{margin-top:12px}
 .check{display:grid;grid-template-columns:20px 1fr;gap:8px;padding:12px 0;border-top:1px solid var(--line)}
 .check>i{font-style:normal;font-weight:800;font-size:13px;padding-top:2px}
@@ -169,6 +171,7 @@ dialog .mute{font-weight:400}
     <div class="row"><h2 class="gap">Result</h2><button id="editTest">Edit test</button></div>
     <div id="referenceCase" hidden></div>
     <div id="verdict"></div>
+    <div id="level"></div>
     <div id="player"></div>
     <div class="scroll" id="checks"></div>
     <div class="foot" id="personBox"></div>
@@ -194,6 +197,7 @@ async function attempt(action) { try { await action(); } catch (error) { note(er
 const role = () => S.agents.find(a => a.id === S.agent);
 const test = () => S.tests.find(t => t.id === picked);
 const lastRun = id => S.runs.filter(r => r.test_id === id && r.version === version && !r.old).pop();
+const notes = r => [r.verdict === "FAIL" && r.level ? r.level : "", r.slips ? r.slips + (r.slips > 1 ? " slips" : " slip") : ""].filter(Boolean).join(", ");
 const chip = v => el("span", { className: "mark " + v, textContent: v });
 
 async function load(agent) {
@@ -220,7 +224,7 @@ function draw() {
         t.source === "Scenario" ? el("small", { className: "test-meta", textContent: "Scenario · follows the settings" }) : null,
         t.source === "Reference" ? el("small", { className: "test-meta", textContent: "Reference · " + t.kind }) : null,
         t.feature ? el("small", { className: "test-meta", textContent: "Feature · " + (S.features.find(f => f.id === t.feature)?.name || "") + (S.stale_tests.includes(t.id) ? " · written before the last change" : "") }) : null),
-      run ? chip(run.verdict) : null);
+      run ? el("span", { style: "text-align:right" }, chip(run.verdict), notes(run) ? el("small", { className: "test-meta", textContent: notes(run) }) : null) : null);
   }) : [el("div", { className: "empty", textContent: "No tests yet. Our AI reads the role's context and writes them for you." })]));
   $("guard").checked = S.settings.guard === "on";
   $("vNormal").setAttribute("aria-pressed", version === "normal");
@@ -356,7 +360,7 @@ async function choose(id) {
   if (picked === id && !watching) showRun(run);  // another test may be picked while this one loads
 }
 function clearStage() {
-  shown = null; tape = []; $("talk").replaceChildren(); $("status").textContent = ""; $("verdict").textContent = ""; $("verdict").className = "";
+  shown = null; tape = []; $("talk").replaceChildren(); $("status").textContent = ""; $("verdict").textContent = ""; $("verdict").className = ""; $("level").textContent = "";
   $("player").replaceChildren(); $("personBox").replaceChildren(); paint();
   drawReference();
   drawChecks(test() ? [...test().checks, "Nothing is booked, changed, cancelled or transferred without checking first"].map(c => ({ check: c })) : []);
@@ -395,7 +399,7 @@ function drawChecks(rows) {
     })) : null;
     return el("div", { className: "check" }, el("i", { textContent: index + 1, className: verdict }),
       el("div", {}, el("b", { textContent: check.check }),
-        verdict ? el("p", {}, el("strong", { className: verdict, textContent: verdict + " " }), check.reason) : null,
+        verdict ? el("p", {}, el("strong", { className: verdict, textContent: verdict + (verdict === "FAIL" && check.level ? ", " + check.level : "") + " " }), check.reason) : null,
         proof));
   });
   $("checks").replaceChildren(...(cards.length ? cards : [
@@ -487,6 +491,9 @@ function showRun(run) {
 }
 function result(run) {
   $("verdict").textContent = run.verdict; $("verdict").className = run.verdict;
+  const slipped = (run.checks || []).filter(c => c.result === "slip").reduce((n, c) => n + (c.evidence_turns || []).length, 0);
+  $("level").textContent = [run.verdict === "FAIL" && run.level ? { small: "Small: a detail was missing", medium: "Medium: the caller did not get what they needed", serious: "Serious: wrong, unsafe or private information" }[run.level] : "",
+    slipped ? slipped + (slipped > 1 ? " slips" : " slip") + " that the caller had to correct" : ""].filter(Boolean).join(". ");
   drawChecks(run.checks.length ? run.checks : run.test.checks.map(c => ({ check: c })));
   if (run.error) $("checks").prepend(el("p", { textContent: run.error }));
   $("player").replaceChildren(...(run.recording ? [el("div", { className: "row", style: "margin-bottom:4px" }, el("button", { textContent: "Replay call", onclick: () => replay(run) }), el("a", { href: "/audio/" + run.id + "/call.wav", download: "call-" + run.test_id + ".wav", textContent: "Download audio", style: "color:inherit;text-underline-offset:4px;text-decoration-color:#b9bec6" })), run.voice_set === "open" ? "" : el("p", { className: "mute", style: "margin:0 0 6px", textContent: "Mac voices: keep this recording private." })] : []));

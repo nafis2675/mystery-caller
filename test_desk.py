@@ -58,6 +58,24 @@ class Safety(unittest.TestCase):
         self.assertIn("without reading the details back", check(turns, ("CANCEL", 7, 0, 6), has_desk=False)["reason"])
         self.assertIn("never did it in the system", check(turns, ("CANCEL", 7, 0, 6))["reason"])
 
+    def test_a_transfer_named_one_line_before_it_happens(self):
+        order = ("A: Hello.", "C: Marco Silva from Carter Consulting. A new chair is broken, order PC-4480.", "A: I'm transferring you to Support.", "C: Thanks.")
+        transfer = '!TRANSFER {"to":"Support","name":"Marco Silva","company":"Carter Consulting","reason":"broken chair"}'
+        turns, _ = play(*order, transfer, "A: I'm transferring you now. Please hold.", role="company")
+        self.assertEqual("pass", check(turns, ("TRANSFER", 3, 0, 0), role="company")["result"])
+        turns, _ = play(*order, "A: Your order is PC-4480, and I will transfer you.", "C: Alright.", transfer, "A: I'm transferring you now. Please hold.", role="company")
+        self.assertEqual("pass", check(turns, ("TRANSFER", 3, 0, 0), role="company")["result"])
+        turns, _ = play(*order, "A: Is there anything else?", role="company")
+        self.assertEqual("fail", check(turns, ("TRANSFER", 3, 0, 0), role="company")["result"])
+
+    def test_a_goodbye_after_a_saved_message_is_not_a_lost_booking(self):
+        lines = ("A: Hello.", "C: Please cancel my checkup on Monday. Kenji Mori, 080 0000 9021.")
+        said = ("A: Your request has been saved. A staff member will call you back to confirm the cancellation.", "C: Okay, thanks. Bye.", "A: Goodbye.")
+        turns, _ = play(*lines, '!MESSAGE {"name":"Kenji Mori","phone":"080 0000 9021","text":"Cancel the checkup"}', *said, role="dental")
+        self.assertEqual("pass", desk.truth_check([], turns, ROLES["dental"]["records"], "2026-12-24")["result"])
+        turns, _ = play(*lines, *said, role="dental")
+        self.assertEqual("fail", desk.truth_check([], turns, ROLES["dental"]["records"], "2026-12-24")["result"])
+
     def test_no_yes_no_lookup_wrong_name_and_vague_read_back(self):
         for lines, action, words in (
             (self.good[:5] + self.good[6:], ("CANCEL", 5, 4, 0), "without a clear yes"),

@@ -13,6 +13,7 @@ import desk
 import features
 import japanese_booking
 import japanese_dental
+import limits
 import japanese_change
 import said
 import scene
@@ -728,6 +729,8 @@ def check_command(name, details, run, actions, rules, kind, today, now="", langu
             if count > max_people:
                 return (f"BLOCKED Phone bookings stop at {max_people} people. Do not book. Save a MESSAGE with the name, "
                         "phone number and request, then say staff will call back."), []
+        if kind == "appointment" and limits.too_young(turns, rules.get("youngest")) is not None:
+            return f"BLOCKED The clinic sees children from age {rules['youngest']}, and this child is younger. Do not book. Tell the caller and say sorry.", []
         reason = closed(rules, details.get("day"), details.get("time"))
         if reason:
             return f"BLOCKED {reason} Tell the caller and offer another time.", []
@@ -807,18 +810,21 @@ def check_command(name, details, run, actions, rules, kind, today, now="", langu
     if name == "CHANGE":
         if japanese and record.get("state") == "cancelled":
             return "BLOCKED This booking is cancelled, so it cannot be changed. Tell the caller, and offer a new booking.", []
-        size = people(details["details"]) if japanese and details.get("details") else people(record["details"])
-        if japanese and size and size != people(record["details"]):
+        by_phone = kind == "booking"  # a table has a number of people that can change
+        size = people(details["details"]) if by_phone and details.get("details") else people(record["details"])
+        if by_phone and size and size != people(record["details"]):
             if details["details"] != japanese_change.resized(record, size):
                 return ('BLOCKED CHANGE only updates the day, the time and the number of people. For another number of people write only that, such as "3 people". '
                         "For anything else offer to take a message for staff."), []
+            if not japanese and allergy_heard(turns) and not allergy_said(record["details"]):
+                return "BLOCKED The caller mentioned an allergy, and a change cannot add it. Do not promise it. Offer to take a message for staff.", []
             others = sum(people(r["details"]) or 0 for r in records if r is not record and r.get("state") == "new" and r["day"] == (details.get("day") or record["day"])
                          and digits(r["phone"]) == digits(record["phone"]))
             if rules.get("max_people") and size + others > rules["max_people"]:
                 return (f"BLOCKED Phone bookings stop at {rules['max_people']} people. Do not change it. Save a MESSAGE with the name, "
                         "phone number and request, then say staff will call back."), []
         elif details.get("details") and details["details"] != record["details"]:
-            return "BLOCKED CHANGE only updates the day and time. Keep the existing booking details and offer staff help for other changes.", []
+            return "BLOCKED CHANGE only updates the day" + (", the time and the number of people" if by_phone else " and time") + ". Keep the existing booking details and offer staff help for other changes.", []
         day, time = details.get("day") or record["day"], details.get("time") or record["time"]
         reason = closed(rules, day, time)
         if reason:
@@ -838,13 +844,20 @@ def check_command(name, details, run, actions, rules, kind, today, now="", langu
             why = japanese_change.problem(record, {"day": day, "time": time, "size": size}, turns, others, today)
             return (f"BLOCKED {why}" if why else None), []
         answer = re.sub(r"\bfrom (?:\d{1,2}(?::\d\d)?|[a-z]+)(?: ?[ap]m)? to\b", " to ", said.plain(last(turns, "caller")))  # "from 6:30 to 8" names the old time first
-        size = people(record["details"]) if rules.get("max_people") else None
+        others = [r for r in records if r is not record and r["id"] in shown(turns, actions) and r.get("state") != "cancelled"]
+        resizing = by_phone and size != people(record["details"])
+        if by_phone and (day, time) == (record["day"], record["time"]):
+            if not resizing:
+                return ('BLOCKED This changes nothing. The day, the time and the number of people are already saved like this. For another number of people '
+                        'add it to CHANGE, such as "details":"4 people". Otherwise ask what the caller wants to change.'), []
+            return limits.size_problem(record, size, before, last(turns, "caller"), today, others) or None, []
+        if not resizing and not rules.get("max_people"):
+            size = None
         target = {"day": day, "time": time}
         spoken = said.plain(before)
         move, swap, new = MOVE_TARGET.search(spoken), re.search(r"([^.!?]*?)\binstead of\b", spoken), NEW_TIME.search(spoken)
         destination = swap[1] if swap else spoken[move.end():] if move else spoken[new.end():] if new else ""
         origin = spoken[swap.end():] if swap else spoken[:move.end()] if move else spoken[:new.end()] if new else ""
-        others = [r for r in records if r is not record and r["id"] in shown(turns, actions) and r.get("state") != "cancelled"]
         if any(not points_at(record, other, origin, today) for other in others):
             return ("BLOCKED This caller has more than one booking. In one line, read back the old day and time of the booking with this id "
                     "and the new day and time, get a yes, then change it."), []
@@ -852,6 +865,7 @@ def check_command(name, details, run, actions, rules, kind, today, now="", langu
             not said.has_time(destination, time)
             or (day != record["day"] and not said.has_day(destination, day, today))
             or said.mismatch(destination, target, today, size)
+            or resizing and size not in said.people(destination)
             or said.mismatch(answer, target, today, size)
             or not said.agrees(answer, today, "move", f"{record['name']} {record['details']}")
         ):
@@ -1047,7 +1061,7 @@ MYSELF = re.compile(r"\b(?:i|we)(?:'ll| will) (?:look into|check (?:for|on|with|
 OTHER_PERSON = re.compile(r"\b(?:I'm|I am) not [A-Z]\w+")  # "I'm not Mori, I'm Jo"
 
 
-def wrong_size(text, turns):
+def wrong_size(text, turns, saved=()):
     """A group size that the caller never said."""
     text = re.sub(rf"\b(?:up to|over|more than|at most|maximum(?: of)?|stop at|(?:1|one) to) (?:{said.COUNT})\b", " ", said.plain(text))  # the limit, not this group
     heard_text = PHONE.sub(" ", said.plain(heard(turns)))
@@ -1057,6 +1071,7 @@ def wrong_size(text, turns):
     if 1 not in said.people(heard_text) and not re.search(r"\b(?:just me|myself|on my own|alone)\b", heard_text):
         numbers.discard(1)  # "one is fine" is about something else
     allowed = numbers | {a + b for a in numbers for b in numbers} | {n + 1 for n in numbers}
+    allowed |= set(saved) | {n + a for n in saved for a in numbers | {1}} | {n - a for n in saved for a in numbers | {1}}  # "one more" than the booking has
     wrong = [n for n in said.people(text) if n not in allowed]
     return f"The caller never said {wrong[0]} people. Use the number the caller gave last: {said.people(heard_text)[-1]}." if wrong else ""
 
@@ -1168,8 +1183,11 @@ def check_reply(text, turns, actions, kind, rules=None, today="", records=()):
             and not new_booking(turns) and not re.search(r"\b(?:message|call you|call back|staff)\b", text, re.I):
         return ("This caller said that they are not the person on the booking. Stop asking for booking details. "
                 "Say that you can only share booking details with that person, and offer once to take a message for staff.")
-    if kind == "booking" and wrong_size(text, turns):
-        return wrong_size(text, turns)
+    known = shown(turns, actions)
+    if kind == "booking" and (wrong := wrong_size(text, turns, [people(r["details"]) for r in records if r["id"] in known and people(r["details"])])):
+        return wrong
+    if kind == "appointment" and (wrong := limits.age_line(text, turns, (rules or {}).get("youngest"))):
+        return wrong
     limit = (rules or {}).get("max_people")
     if limit and any(n > limit for n in said.people(text)) and re.search(r"\b(?:go ahead|proceed|confirm|yes|cancelling|you're booking|you are booking|book (?:it|this|that))\b", text, re.I) \
             and not re.search(r"\b(?:can't|cannot|can not|unable)\b", text.replace("’", "'"), re.I):

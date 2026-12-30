@@ -46,6 +46,10 @@ The tested AI uses commands such as FIND, CANCEL and TRANSFER. The transcript sh
 - An added extra or a child seat must be ordered. A question about it is not an order. For a free one, a yes to a read-back that names it is enough. When "make it two" could mean two things, the AI has to ask.
 - Reference calls also check the records at the end of the call.
 - If our customer AI starts acting as staff, the call goes to REVIEW.
+- A **slip** is a detail that the AI got wrong and the caller had to correct. It is shown, but it does not change the verdict. Every FAIL also says small, medium or serious.
+- If our customer AI leaves its task, a missed test condition does not count against the receptionist. The call goes to REVIEW.
+- The clinic AI must say from which age children are seen, and cannot book a younger child. The age is read from the business profile. English calls only.
+- The restaurant AI can change only the number of people, after it reads back the old and the new number and gets a yes.
 - Results still need a person. Read the whole call before you share it.
 
 ## Voices

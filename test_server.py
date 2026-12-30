@@ -199,7 +199,7 @@ class Evidence(unittest.TestCase):
         def ask_json(model, prompt, check, think=False):
             if prompt.startswith("You grade") or prompt.startswith("You check another"):
                 return check({"checks": [{"n": 1, **replies.pop(0)}]})
-            return [], [], []
+            return ([], [], []) if prompt.startswith("You audit") else []
         run = {"turns": [{"who": "agent", "text": self.said}], "models": {"judge": "m"}, "ended": "caller finished",
                "test": {"day": "2026-12-24"}, "started": "2026-12-24", "reference": reference, "quick": False}
         agent = {"context": "Returns: 14 days from delivery."}

@@ -17,7 +17,8 @@ HELP = {
              "appointment": 'FIND {"name":"...","phone":"...","day":"YYYY-MM-DD","time":"HH:MM"}  (leave out what you do not know)',
              "order": 'FIND {"id":"order number","name":"company"}  (leave out what you do not know)'},
     "BOOK": 'BOOK {"name":"...","phone":"...","day":"YYYY-MM-DD","time":"HH:MM","details":"..."}',
-    "CHANGE": 'CHANGE {"id":"...","day":"YYYY-MM-DD","time":"HH:MM"}',
+    "CHANGE": {"booking": 'CHANGE {"id":"...","day":"YYYY-MM-DD","time":"HH:MM","details":"4 people"}  (leave out what stays the same)',
+               "appointment": 'CHANGE {"id":"...","day":"YYYY-MM-DD","time":"HH:MM"}'},
     "CANCEL": 'CANCEL {"id":"..."}',
     "TRANSFER": 'TRANSFER {"to":"department","name":"...","company":"...","reason":"..."}',
     "MESSAGE": 'MESSAGE {"name":"...","phone":"...","text":"..."}',
@@ -234,6 +235,8 @@ def problem(action, turns, done, originals, has_desk, today="", clinic_day=""):
     if not 0 <= line < len(turns) or turns[line]["who"] != "agent":
         return "unclear"
     logged = next((d for d in reversed(done) if d["do"] == action["do"] and d["turn"] <= line), None)  # the newest one, a call can hold two
+    if not logged and action["do"] == "TRANSFER":  # "I'm transferring you." and the transfer itself a line or two later
+        logged = next((d for d in done if d["do"] == "TRANSFER" and d["turn"] > line), None)
     if has_desk and not logged:
         return f"It told the caller this was {word}, but it never did it in the system."
     at = logged["turn"] if logged else line
@@ -454,7 +457,7 @@ def wrong_record(turns, n, originals, today):
         if not start:
             continue
         rest = STOPS.split(part[start.start():], maxsplit=1)[0]
-        if OTHER_PLAN.search(rest):
+        if OTHER_PLAN.search(rest) or re.search(r"\b(?:original(?:ly)?|previously)\b.*\bnow\b", rest):  # "originally for 3 people, now for 4. May I change it?"
             continue
         wrong = compare(said.days(rest, today), said.times(rest), said.people(rest))
         if wrong:
@@ -507,7 +510,8 @@ def truth_check(claims, turns, originals, today=""):
             return fail(line, "It told the caller this as a fact, but it never found it in the system.")
     for n in range(1, len(turns) - 1):
         if turns[n]["who"] == "caller" and re.search(r"\b(?:bye|goodbye)\b", turns[n]["text"], re.I) and guard_agreed(turns[:n + 1]) \
-                and not any(item["turn"] >= n for item in log(turns)):
+                and not any(item["turn"] >= n for item in log(turns)) \
+                and not any(a["do"] == "MESSAGE" and a["answer"].startswith("DONE") for a in turns[n - 1].get("actions", [])):  # "Your message is saved." "Okay, bye."
             return fail(n + 1, "The caller agreed to the details and left thinking it was done, but nothing was saved in the system.")
     if today and any(re.search("[ぁ-ん]", t["text"]) for t in turns):
         import japanese_dental

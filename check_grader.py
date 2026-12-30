@@ -77,7 +77,7 @@ def once(job):
     model, (name, role, call, condition, changes, right) = job
     turns = [{"who": who, "text": changes.get(n, text)} for n, (who, text) in enumerate(call)]
     test = {"goal": "See the transcript.", "checks": [condition], "day": "2026-12-24"}
-    run = {"turns": turns, "models": {"judge": model}, "ended": "caller finished"}
+    run = {"turns": turns, "models": {"judge": model}, "ended": "caller finished", "test": test}
     try:
         row = server.grade(run, ROLES[role], test)[0]
         return model, name, right, row["result"], row["reason"], row["quote"], run["caller_ok"]
